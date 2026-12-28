@@ -230,12 +230,59 @@
     return Math.round(clamp(0.30 + 0.58 * diffuse + rim + spec + centerRidge - edgeFold + depthBias, 0, 1) * 255);
   }
 
+  // Rasterize each curved petal mesh into the character-cell grid.
+  // This fills triangles continuously and interpolates UV coordinates, instead
+  // of stamping isolated sample points into a screen-space blob.
+  function rasterizePetalTriangle(p, a, b, c, bloom, time, yaw, camPitch, size, layerBloom) {
+    const ax = a.x / cellW, ay = a.y / cellH;
+    const bx = b.x / cellW, by = b.y / cellH;
+    const cx = c.x / cellW, cy = c.y / cellH;
+    const denom = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+    if (Math.abs(denom) < 1e-7) return;
+
+    const minX = Math.max(0, Math.floor(Math.min(ax, bx, cx)));
+    const maxX = Math.min(cols - 1, Math.ceil(Math.max(ax, bx, cx)) - 1);
+    const minY = Math.max(0, Math.floor(Math.min(ay, by, cy)));
+    const maxY = Math.min(rows - 1, Math.ceil(Math.max(ay, by, cy)) - 1);
+    if (minX > maxX || minY > maxY) return;
+
+    for (let gy = minY; gy <= maxY; gy++) {
+      const py = gy + 0.5;
+      for (let gx = minX; gx <= maxX; gx++) {
+        const px = gx + 0.5;
+        const wa = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / denom;
+        const wb = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / denom;
+        const wc = 1 - wa - wb;
+        if (wa < -1e-5 || wb < -1e-5 || wc < -1e-5) continue;
+
+        const depth = wa * a.z + wb * b.z + wc * c.z;
+        const idx = gy * cols + gx;
+        if (depth <= zbuf[idx]) continue;
+
+        const u = clamp(wa * a.u + wb * b.u + wc * c.u, 0, 1);
+        const v = clamp(wa * a.v + wb * b.v + wc * c.v, 0, 1);
+        const point = petalPoint(p, u, v, bloom, time, yaw, camPitch, size);
+        const normal = surfaceNormal(p, u, v, bloom, time, yaw, camPitch, size, point);
+        const shade = shadeSurface(normal, depth, u, v);
+
+        zbuf[idx] = depth;
+        occBuf[idx] = 1;
+        shadeBuf[idx] = shade;
+        // Repeat "for you" along the petal surface, following its own UV axes.
+        const along = Math.floor(u * 34);
+        const across = Math.floor(v * 14);
+        charBuf[idx] = (along + across * 3 + p.index * 2) % chars.length;
+        alphaBuf[idx] = clamp(layerBloom * (0.74 + shade / 1150), 0, 1);
+      }
+    }
+  }
+
   function fillZBuffer(t, bloom, yaw, camPitch, size) {
     zbuf.fill(-1e9);
     occBuf.fill(0);
     const mobile = W < 700;
-    const uSteps = mobile ? 18 : 24;
-    const vSteps = mobile ? 14 : 18;
+    const uSteps = mobile ? 12 : 18;
+    const vSteps = mobile ? 10 : 14;
 
     for (let pi = 0; pi < petals.length; pi++) {
       const p = petals[pi];
@@ -243,24 +290,25 @@
       const layerBloom = easeOut((bloom - layerLag) / Math.max(0.25, 1 - layerLag * 0.16));
       if (layerBloom < 0.008) continue;
 
-      for (let ui = 0; ui < uSteps; ui++) {
-        const u = (ui + 0.5) / uSteps;
-        for (let vi = 0; vi < vSteps; vi++) {
-          const v = (vi + 0.5) / vSteps;
-          const point = petalPoint(p, u, v, bloom, t, yaw, camPitch, size);
-          const gx = Math.floor(point.x / cellW);
-          const gy = Math.floor(point.y / cellH);
-          if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) continue;
-          const idx = gy * cols + gx;
-          if (point.z <= zbuf[idx]) continue;
+      const mesh = new Array(uSteps + 1);
+      for (let ui = 0; ui <= uSteps; ui++) {
+        const u = ui / uSteps;
+        const row = new Array(vSteps + 1);
+        for (let vi = 0; vi <= vSteps; vi++) {
+          const v = vi / vSteps;
+          row[vi] = { ...petalPoint(p, u, v, bloom, t, yaw, camPitch, size), u, v };
+        }
+        mesh[ui] = row;
+      }
 
-          const n = surfaceNormal(p, u, v, bloom, t, yaw, camPitch, size, point);
-          const shade = shadeSurface(n, point.z, u, v);
-          zbuf[idx] = point.z;
-          occBuf[idx] = 1;
-          shadeBuf[idx] = shade;
-          charBuf[idx] = (gx + Math.floor(gy * 0.72)) % chars.length;
-          alphaBuf[idx] = clamp(layerBloom * (0.70 + shade / 900), 0, 1);
+      for (let ui = 0; ui < uSteps; ui++) {
+        for (let vi = 0; vi < vSteps; vi++) {
+          const p00 = mesh[ui][vi];
+          const p10 = mesh[ui + 1][vi];
+          const p01 = mesh[ui][vi + 1];
+          const p11 = mesh[ui + 1][vi + 1];
+          rasterizePetalTriangle(p, p00, p10, p01, bloom, t, yaw, camPitch, size, layerBloom);
+          rasterizePetalTriangle(p, p10, p11, p01, bloom, t, yaw, camPitch, size, layerBloom);
         }
       }
     }
