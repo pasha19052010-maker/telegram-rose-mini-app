@@ -92,7 +92,8 @@
 
   function draw(now) {
     raf = requestAnimationFrame(draw);
-    const frameInterval = W < 700 ? 42 : 33;\n    if (!W || !H || now - last < frameInterval) return;
+    const frameInterval = W < 700 ? 42 : 33;
+    if (!W || !H || now - last < frameInterval) return;
     last = now;
     if (!start) start = now;
     const t = (now - start) / 1000;
@@ -115,7 +116,8 @@
     petals.forEach((p) => {
       const opened = ease((bloom - p.delay) / 1.55);
       if (opened < .012) return;
-      const mobile = W < 700;\n      const rows = mobile ? 6 : 8, cols = mobile ? 10 : 13;
+      const mobile = W < 700;
+      const rows = mobile ? 6 : 8, cols = mobile ? 10 : 13;
       for (let ri = 0; ri < rows; ri++) {
         const u = .08 + ri * (mobile ? .145 : .115);
         for (let ci = 0; ci < cols; ci++) {
