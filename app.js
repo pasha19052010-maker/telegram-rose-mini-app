@@ -18,20 +18,20 @@
   const TAU = Math.PI * 2;
   const LAYERS = [
     // Inner spiral core, then five overlapping rose tiers (53 petals total).
-    { k: 5,  length: 0.48, width: 0.54, tilt: 0.12, curl: 1.28, radial: 0.018, phase: 0.00, wrap: 1.05 },
-    { k: 7,  length: 0.66, width: 0.76, tilt: 0.38, curl: 1.02, radial: 0.055, phase: 0.39, wrap: 0.72 },
-    { k: 8,  length: 0.84, width: 0.96, tilt: 0.64, curl: 0.82, radial: 0.105, phase: 0.18, wrap: 0.42 },
-    { k: 10, length: 1.00, width: 1.10, tilt: 0.86, curl: 0.66, radial: 0.155, phase: 0.34, wrap: 0.25 },
-    { k: 11, length: 1.12, width: 1.22, tilt: 1.08, curl: 0.54, radial: 0.205, phase: 0.14, wrap: 0.15 },
-    { k: 12, length: 1.22, width: 1.30, tilt: 1.24, curl: 0.46, radial: 0.255, phase: 0.29, wrap: 0.08 }
+    { k: 5,  length: 0.40, width: 0.40, tilt: 0.10, curl: 1.55, radial: 0.015, phase: 0.00, wrap: 1.55 },
+    { k: 7,  length: 0.61, width: 0.70, tilt: 0.34, curl: 1.10, radial: 0.075, phase: 0.39, wrap: 1.00 },
+    { k: 8,  length: 0.77, width: 0.90, tilt: 0.58, curl: 0.90, radial: 0.170, phase: 0.18, wrap: 0.68 },
+    { k: 10, length: 0.89, width: 1.02, tilt: 0.82, curl: 0.72, radial: 0.290, phase: 0.34, wrap: 0.46 },
+    { k: 11, length: 0.96, width: 1.14, tilt: 1.00, curl: 0.60, radial: 0.420, phase: 0.14, wrap: 0.30 },
+    { k: 12, length: 1.02, width: 1.22, tilt: 1.18, curl: 0.52, radial: 0.540, phase: 0.29, wrap: 0.18 }
   ];
 
   const paletteStops = [
-    [0.00, [31, 4, 16]],
-    [0.28, [109, 14, 56]],
-    [0.58, [217, 27, 107]],
-    [0.82, [255, 102, 170]],
-    [1.00, [255, 240, 247]]
+    [0.00, [54, 4, 22]],
+    [0.28, [142, 10, 58]],
+    [0.58, [230, 32, 118]],
+    [0.82, [255, 132, 190]],
+    [1.00, [255, 246, 250]]
   ];
   const LUT = new Array(256);
   function buildPalette() {
@@ -125,7 +125,7 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    fontSize = clamp(Math.min(W, H) * (mobile ? 0.019 : 0.018), 5.4, 8.8);
+    fontSize = clamp(Math.min(W, H) * (mobile ? 0.022 : 0.021), 6.4, 10.2);
     cellW = fontSize * 0.62;
     cellH = fontSize * 1.04;
     cols = Math.max(1, Math.floor(W / cellW));
@@ -209,17 +209,20 @@
     return [nx, ny, nz];
   }
 
-  function shadeSurface(n, depth) {
-    const lx = -0.45, ly = -0.70, lz = 0.55;
+  function shadeSurface(n, depth, u, v) {
+    const lx = -0.48, ly = -0.62, lz = 0.62;
     const ll = Math.sqrt(lx * lx + ly * ly + lz * lz);
     const dot = (n[0] * lx + n[1] * ly + n[2] * lz) / ll;
-    const diffuse = Math.max(0, dot) + Math.max(0, -dot) * 0.28;
-    const rim = Math.pow(1 - Math.abs(n[2]), 2.2) * 0.42;
-    const hx = lx / ll, hy = (ly / ll) + 0.15, hz = (lz / ll) + 1;
+    // Two-sided light keeps front-facing petals bright regardless of mesh winding.
+    const diffuse = Math.abs(dot);
+    const rim = Math.pow(1 - Math.abs(n[2]), 2.0) * 0.48;
+    const hx = lx / ll, hy = (ly / ll) + 0.18, hz = (lz / ll) + 1;
     const hl = Math.sqrt(hx * hx + hy * hy + hz * hz) || 1;
-    const spec = Math.pow(Math.max(0, (n[0] * hx + n[1] * hy + n[2] * hz) / hl), 16) * 0.28;
-    const depthBias = clamp(depth * 0.055, -0.12, 0.08);
-    return Math.round(clamp(0.10 + 0.72 * diffuse + rim + spec + depthBias, 0, 1) * 255);
+    const spec = Math.pow(Math.max(0, (n[0] * hx + n[1] * hy + n[2] * hz) / hl), 12) * 0.36;
+    const centerRidge = 0.12 * Math.sin(Math.PI * u) * (1 - Math.abs(2 * v - 1) * 0.55);
+    const edgeFold = 0.16 * Math.pow(Math.abs(2 * v - 1), 3.2);
+    const depthBias = clamp(depth * 0.045, -0.08, 0.10);
+    return Math.round(clamp(0.30 + 0.58 * diffuse + rim + spec + centerRidge - edgeFold + depthBias, 0, 1) * 255);
   }
 
   function fillZBuffer(t, bloom, yaw, camPitch, size) {
@@ -247,11 +250,11 @@
           if (point.z <= zbuf[idx]) continue;
 
           const n = surfaceNormal(p, u, v, bloom, t, yaw, camPitch, size, point);
-          const shade = shadeSurface(n, point.z);
+          const shade = shadeSurface(n, point.z, u, v);
           zbuf[idx] = point.z;
           occBuf[idx] = 1;
           shadeBuf[idx] = shade;
-          charBuf[idx] = (gx + gy * 3) % chars.length;
+          charBuf[idx] = (gx + Math.floor(gy * 0.72)) % chars.length;
           alphaBuf[idx] = clamp(layerBloom * (0.70 + shade / 900), 0, 1);
         }
       }
@@ -372,30 +375,31 @@
       fpsFrames = 0;
       fpsAt = now;
     }
-    const cycle = Math.floor(elapsed / 15);
-    const t = elapsed - cycle * 15;
-    if (cycle !== cycleNumber) resetCycle(cycle);
+    // Open once and stay open. The old 15-second loop automatically scattered
+    // the flower and left it invisible for several seconds, which looked broken.
+    const t = elapsed;
+    const cycle = 0;
+    if (cycleNumber !== cycle) resetCycle(cycle);
 
-    const bloom = easeOut((t - 0.7) / 4.3);
-    const fadeIn = clamp(t / 0.45, 0, 1);
-    const autoYaw = t * 0.45;
+    const bloom = easeOut((t - 0.15) / 3.5);
+    const fadeIn = clamp(t / 0.35, 0, 1);
+    const autoYaw = Math.sin(t * 0.18) * 0.06;
     const yaw = autoYaw + userYaw;
     const camPitch = clamp(pitch + userPitch, -0.2, 1.35);
-    const baseSize = Math.min(W, H) * 0.255 * zoom;
+    const baseSize = Math.min(W, H) * 0.285 * zoom;
     const breathing = 1 + Math.sin(t * 1.4) * 0.009;
     const size = baseSize * breathing;
 
     if (forceScatter && scatteredCycle !== cycleNumber) {
       scatterOrigin = t;
       forceScatter = false;
-    }
-    const scatterStarts = t >= 9.2 || scatterOrigin !== 9.2;
-    let scatterElapsed = scatterStarts ? Math.max(0, t - scatterOrigin) : -1;
-    if (scatterStarts && scatteredCycle !== cycleNumber) {
       fillZBuffer(t, bloom, yaw, camPitch, size);
       snapshotParticles();
       scatteredCycle = cycleNumber;
     }
+    const scatterElapsed = scatteredCycle === cycleNumber
+      ? Math.max(0, t - scatterOrigin)
+      : -1;
 
     ctx.fillStyle = "#000000";
     ctx.fillRect(0, 0, W, H);
@@ -468,7 +472,7 @@
     if (target && /INPUT|TEXTAREA|SELECT/.test(target.tagName)) return;
     if (e.code === "Space") { e.preventDefault(); paused = !paused; }
     if (e.key.toLowerCase() === "r") { elapsed = 0; resetCycle(0); }
-    if (e.key.toLowerCase() === "e") { forceScatter = true; }
+    if (e.key.toLowerCase() === "e") { scatteredCycle = -1; forceScatter = true; }
     if (e.key.toLowerCase() === "f") {
       if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
       else document.exitFullscreen?.();
