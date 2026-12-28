@@ -2,7 +2,7 @@
   const canvas = document.getElementById("rose");
   if (!canvas) return;
   const ctx = canvas.getContext("2d", { alpha: true });
-  const phrase = "для тебя";
+  const phrase = "for you";
   const chars = Array.from(phrase);
   let W = 0, H = 0, DPR = 1, raf = 0, last = 0, start = 0;
   let petals = [];
