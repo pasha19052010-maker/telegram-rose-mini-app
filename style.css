@@ -7,7 +7,8 @@
 html, body { margin: 0; min-height: 100%; background: #000; }
 body { min-height: 100svh; color: #f7eaf1; overflow: hidden; }
 .app {
-  min-height: 100svh;
+  height: 100svh;
+  min-height: 0;
   width: min(100%, 900px);
   margin: 0 auto;
   padding: max(42px, env(safe-area-inset-top) + 24px) 18px max(24px, env(safe-area-inset-bottom));
@@ -36,10 +37,12 @@ h1 {
 }
 .subtitle { margin: 11px 0 0; color: #a9919d; font-size: 13px; }
 .flower-wrap {
-  transform: translateY(-30px);
+  transform: translateY(-12px);
   width: min(88vw, 800px);
-  height: min(78svh, 760px);
-  max-height: 78svh;
+  height: auto;
+  max-height: none;
+  flex: 1 1 0;
+  min-height: 0;
   display: grid;
   place-items: center;
   margin: 10px 0 4px;
@@ -56,7 +59,7 @@ h1 {
 .note { color: #806b77; font-size: 11px; letter-spacing: .025em; margin: 0; }
 @media (max-height: 650px) {
   .app { padding-top: max(18px, env(safe-area-inset-top)); padding-bottom: max(14px, env(safe-area-inset-bottom)); }
-  .flower-wrap { width: min(94vw, 560px); height: min(86vw, 520px); max-height: 62svh; margin: 6px 0 2px; }
+  .flower-wrap { width: min(94vw, 560px); height: auto; max-height: none; flex: 1 1 0; min-height: 0; margin: 6px 0 2px; }
   h1 { font-size: 32px; }
 }
 @media (min-width: 701px) {
