@@ -7,6 +7,6 @@
 
   webApp.ready();
   webApp.expand();
-  webApp.setHeaderColor("#160b14");
-  webApp.setBackgroundColor("#10070e");
+  webApp.setHeaderColor("#3a0a1e");
+  webApp.setBackgroundColor("#3a0a1e");
 })();
