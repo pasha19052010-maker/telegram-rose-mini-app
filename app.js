@@ -1,202 +1,480 @@
 (() => {
+  "use strict";
+
   const canvas = document.getElementById("rose");
   if (!canvas) return;
+
   const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
+  const glowCanvas = document.createElement("canvas");
+  const glowCtx = glowCanvas.getContext("2d", { alpha: true });
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const mix = (a, b, t) => a + (b - a) * t;
+  const smooth = v => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
+  const easeOut = v => 1 - Math.pow(1 - clamp(v, 0, 1), 3);
+  const fract = v => v - Math.floor(v);
+
   const phrase = "for you";
   const chars = Array.from(phrase);
-  let W = 0, H = 0, DPR = 1, raf = 0, last = 0, start = 0;
+  const TAU = Math.PI * 2;
+  const LAYERS = [
+    { k: 5,  length: 0.58, width: 0.65, tilt: 0.16, curl: 0.25, radial: 0.035, phase: 0.00 },
+    { k: 7,  length: 0.72, width: 0.80, tilt: 0.34, curl: 0.42, radial: 0.075, phase: 0.31 },
+    { k: 8,  length: 0.86, width: 0.94, tilt: 0.54, curl: 0.62, radial: 0.12,  phase: 0.17 },
+    { k: 10, length: 1.00, width: 1.06, tilt: 0.76, curl: 0.82, radial: 0.16,  phase: 0.34 },
+    { k: 11, length: 1.12, width: 1.16, tilt: 0.98, curl: 1.04, radial: 0.20,  phase: 0.13 },
+    { k: 12, length: 1.22, width: 1.24, tilt: 1.18, curl: 1.22, radial: 0.24,  phase: 0.28 }
+  ];
+
+  const paletteStops = [
+    [0.00, [31, 4, 16]],
+    [0.28, [109, 14, 56]],
+    [0.58, [217, 27, 107]],
+    [0.82, [255, 102, 170]],
+    [1.00, [255, 240, 247]]
+  ];
+  const LUT = new Array(256);
+  function buildPalette() {
+    for (let i = 0; i < 256; i++) {
+      const t = i / 255;
+      let a = paletteStops[0], b = paletteStops[paletteStops.length - 1];
+      for (let s = 0; s < paletteStops.length - 1; s++) {
+        if (t >= paletteStops[s][0] && t <= paletteStops[s + 1][0]) {
+          a = paletteStops[s];
+          b = paletteStops[s + 1];
+          break;
+        }
+      }
+      const q = (t - a[0]) / Math.max(0.0001, b[0] - a[0]);
+      const rgb = a[1].map((v, n) => Math.round(mix(v, b[1][n], q)));
+      LUT[i] = "rgb(" + rgb[0] + "," + rgb[1] + "," + rgb[2] + ")";
+    }
+  }
+  buildPalette();
+
+  function hash2D(x, y) {
+    let n = Math.imul(x | 0, 0x1f123bb5) ^ Math.imul(y | 0, 0x5f356495);
+    n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+    n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+    return fract(((n ^ (n >>> 16)) >>> 0) / 4294967296);
+  }
+
+  let W = 0, H = 0, DPR = 1, scale = 1;
+  let cellW = 5, cellH = 7, fontSize = 7;
+  let cols = 0, rows = 0, total = 0;
+  let zbuf, occBuf, shadeBuf, charBuf, alphaBuf;
   let petals = [];
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const smooth = v => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
-  const ease = v => { v = clamp(v, 0, 1); return 1 - Math.pow(1 - v, 3); };
+  let startTime = performance.now();
+  let elapsed = 0, lastFrame = 0, raf = 0;
+  let paused = false, hidden = false;
+  let userYaw = 0, userPitch = 0, yawVelocity = 0;
+  let pitch = 0.47, zoom = 1;
+  let drag = null, lastPointerAt = 0;
+  let cycleNumber = -1, scatteredCycle = -1, scatterOrigin = 9.2;
+  let forceScatter = false, fps = 0, fpsFrames = 0, fpsAt = 0;
+
+  const MAX_PARTICLES = 12000;
+  const particles = {
+    x: new Float32Array(MAX_PARTICLES),
+    y: new Float32Array(MAX_PARTICLES),
+    vx: new Float32Array(MAX_PARTICLES),
+    vy: new Float32Array(MAX_PARTICLES),
+    phase: new Float32Array(MAX_PARTICLES),
+    delay: new Float32Array(MAX_PARTICLES),
+    life: new Float32Array(MAX_PARTICLES),
+    maxLife: new Float32Array(MAX_PARTICLES),
+    char: new Uint16Array(MAX_PARTICLES),
+    shade: new Uint8Array(MAX_PARTICLES)
+  };
+  let particleCount = 0;
+
+  function buildFlower() {
+    petals = [];
+    let index = 0;
+    for (let layer = 0; layer < LAYERS.length; layer++) {
+      const spec = LAYERS[layer];
+      for (let i = 0; i < spec.k; i++) {
+        petals.push({
+          index: index++,
+          layer,
+          angle: (TAU * i) / spec.k + spec.phase + layer * 0.07,
+          length: spec.length,
+          width: spec.width,
+          tilt: spec.tilt,
+          curl: spec.curl,
+          radial: spec.radial,
+          phase: spec.phase
+        });
+      }
+    }
+  }
 
   function resize() {
-    const r = canvas.getBoundingClientRect();
-    W = r.width; H = r.height;
-    DPR = Math.min(window.devicePixelRatio || 1, W < 700 ? 0.95 : 1.15);
+    const rect = canvas.getBoundingClientRect();
+    W = Math.max(1, rect.width);
+    H = Math.max(1, rect.height);
+    const mobile = W < 700;
+    DPR = Math.min(window.devicePixelRatio || 1, mobile ? 1.25 : 1.7);
     canvas.width = Math.max(1, Math.round(W * DPR));
     canvas.height = Math.max(1, Math.round(H * DPR));
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    fontSize = clamp(Math.min(W, H) * (mobile ? 0.019 : 0.018), 5.4, 8.8);
+    cellW = fontSize * 0.62;
+    cellH = fontSize * 1.04;
+    cols = Math.max(1, Math.floor(W / cellW));
+    rows = Math.max(1, Math.floor(H / cellH));
+    total = cols * rows;
+    zbuf = new Float32Array(total);
+    occBuf = new Uint8Array(total);
+    shadeBuf = new Uint8Array(total);
+    charBuf = new Uint16Array(total);
+    alphaBuf = new Float32Array(total);
+
+    glowCanvas.width = Math.max(1, Math.floor(W * 0.5));
+    glowCanvas.height = Math.max(1, Math.floor(H * 0.5));
+    glowCtx.setTransform(0.5, 0, 0, 0.5, 0, 0);
     buildFlower();
   }
 
-  // Spiral phyllotaxis: many individually curved, overlapping petals form one
-  // compact rose head instead of separate flat rings.
-  function buildFlower() {
-    const specs = [
-      { n: 9,  base: .018, len: .255, width: .205, z: .20, delay: .10, curl: 1.22 },
-      { n: 11, base: .075, len: .315, width: .225, z: .12, delay: .27, curl: 1.08 },
-      { n: 13, base: .145, len: .355, width: .235, z: .035, delay: .45, curl: .94 },
-      { n: 15, base: .215, len: .365, width: .220, z: -.055, delay: .63, curl: .82 },
-      { n: 17, base: .270, len: .315, width: .195, z: -.12, delay: .80, curl: .72 }
-    ];
-    petals = [];
-    let index = 0;
-    specs.forEach((s, layer) => {
-      for (let i = 0; i < s.n; i++) {
-        const a = i * Math.PI * 2 / s.n + layer * .37 + (i % 2) * .10;
-        petals.push({
-          layer, index: index++, angle: a,
-          base: s.base, len: s.len, width: s.width,
-          z: s.z, delay: s.delay + (i / s.n) * .075,
-          curl: s.curl, twist: (i % 2 ? 1 : -1) * (.12 + layer * .018)
-        });
-      }
-    });
+  // A single curved, cupped petal. u follows the petal from base to tip;
+  // v crosses its width. The outer lip rolls back instead of ending in a cone.
+  function petalPoint(p, u, v, bloom, time, yaw, camPitch, size) {
+    const layerLag = (LAYERS.length - 1 - p.layer) * 0.115;
+    const layerBloom = easeOut((bloom - layerLag) / Math.max(0.25, 1 - layerLag * 0.16));
+    const breath = Math.sin(time * 1.4 + p.layer * 0.6) * 0.018 * layerBloom;
+    const tilt = mix(0.06, p.tilt, layerBloom) + breath;
+    const curl = p.curl * layerBloom;
+    const a = tilt + curl * Math.pow(u, 1.55);
+
+    const vc = v * 2 - 1;
+    const widthProfile = Math.sin(Math.pow(u, 0.72) * Math.PI * 0.96);
+    const halfWidth = widthProfile * p.width * 0.48;
+    const cupDepth = (1 - vc * vc) * (0.14 + 0.12 * u) * (1 - 0.35 * layerBloom);
+    const lipT = u > 0.55 ? Math.pow((u - 0.55) / 0.45, 2) : 0;
+    const lipRipple = Math.sin(vc * Math.PI * 2 + p.index * 1.7) * 0.028 * lipT;
+    const rolledLip = Math.pow(Math.abs(vc), 2.5) * 0.055 * Math.sin(Math.PI * u) * curl;
+    const ridge = 0.025 * Math.cos(vc * Math.PI * 1.4) * Math.sin(Math.PI * u);
+
+    const r = p.radial + Math.sin(a) * (u * p.length) + cupDepth * 0.42 + ridge * 0.18;
+    const y = Math.cos(a) * (u * p.length)
+      - u * u * p.curl * 0.12 * layerBloom
+      + lipRipple * 0.22
+      - rolledLip
+      + ridge * 0.3;
+    const across = vc * halfWidth + lipRipple * 0.24;
+
+    const phi = p.angle + yaw;
+    const wx = across * Math.cos(phi) + r * Math.sin(phi);
+    const wz = -across * Math.sin(phi) + r * Math.cos(phi);
+    const wy = y;
+
+    const py = wy * Math.cos(camPitch) - wz * Math.sin(camPitch);
+    const pz = wy * Math.sin(camPitch) + wz * Math.cos(camPitch);
+    const perspective = 4.8 / Math.max(2.2, 4.8 - pz);
+    return {
+      x: W * 0.5 + wx * size * perspective,
+      y: H * 0.53 - py * size * perspective,
+      z: pz,
+      wx, wy: py, wz: pz
+    };
   }
 
-  function surface(p, u, v, bloom, R, time) {
-    const open = ease((bloom - p.delay) / 1.55);
-    const spread = .16 + .84 * open;
-    const length = p.len * spread;
-    const base = p.base * (0.7 + .3 * open);
-    const a = p.angle + p.twist * (1 - open) + Math.sin(time * .38 + p.index) * .009;
-    const radial = base + length * u;
-    const halfWidth = p.width * Math.pow(Math.sin(Math.PI * u), .62) * (.26 + .74 * open);
-    const lateral = v * halfWidth;
-    // The cross-section is a shallow bowl; its rim rolls back toward the viewer.
-    const bowl = .115 * Math.sin(Math.PI * u) * (1 - v * v);
-    const rim = .105 * Math.pow(Math.abs(v), 2.5) * Math.sin(Math.PI * u) * p.curl;
-    const ridge = .025 * Math.cos(v * Math.PI * 1.4) * Math.sin(Math.PI * u);
-    const fold = .018 * Math.sin(u * 7 + p.index * .7) * (1 - Math.abs(v));
-    const x = Math.cos(a) * radial - Math.sin(a) * lateral;
-    const y = Math.sin(a) * radial + Math.cos(a) * lateral;
-    const z = p.z + bowl - rim + ridge + fold + .018 * Math.sin(u * Math.PI);
-    return { x: x * R, y: y * R, z: z * R, open };
+  function surfaceNormal(p, u, v, bloom, time, yaw, camPitch, size, center) {
+    const eps = 0.012;
+    const pu = petalPoint(p, Math.min(0.995, u + eps), v, bloom, time, yaw, camPitch, size);
+    const pv = petalPoint(p, u, Math.min(0.995, v + eps), bloom, time, yaw, camPitch, size);
+    let ax = pu.wx - center.wx, ay = pu.wy - center.wy, az = pu.wz - center.wz;
+    let bx = pv.wx - center.wx, by = pv.wy - center.wy, bz = pv.wz - center.wz;
+    let nx = ay * bz - az * by;
+    let ny = az * bx - ax * bz;
+    let nz = ax * by - ay * bx;
+    const len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    nx /= len; ny /= len; nz /= len;
+    return [nx, ny, nz];
   }
 
-  function project(p, R, cx, cy, yaw, pitch) {
-    const x = p.x * Math.cos(yaw) - p.y * Math.sin(yaw);
-    const y0 = p.x * Math.sin(yaw) + p.y * Math.cos(yaw);
-    const y = y0 * Math.cos(pitch) - p.z * Math.sin(pitch);
-    const z = y0 * Math.sin(pitch) + p.z * Math.cos(pitch);
-    const k = 1.0 + z / (R * 4.8);
-    return { x: cx + x * k, y: cy + y * k, z, k };
+  function shadeSurface(n, depth) {
+    const lx = -0.45, ly = 0.70, lz = 0.55;
+    const ll = Math.sqrt(lx * lx + ly * ly + lz * lz);
+    const dot = (n[0] * lx + n[1] * ly + n[2] * lz) / ll;
+    const diffuse = Math.max(0, dot) + Math.max(0, -dot) * 0.28;
+    const rim = Math.pow(1 - Math.abs(n[2]), 2.2) * 0.42;
+    const hx = lx / ll, hy = (ly / ll) + 0.15, hz = (lz / ll) + 1;
+    const hl = Math.sqrt(hx * hx + hy * hy + hz * hz) || 1;
+    const spec = Math.pow(Math.max(0, (n[0] * hx + n[1] * hy + n[2] * hz) / hl), 16) * 0.28;
+    const depthBias = clamp(depth * 0.055, -0.12, 0.08);
+    return Math.round(clamp(0.10 + 0.72 * diffuse + rim + spec + depthBias, 0, 1) * 255);
   }
 
-  function drawGlyph(m) {
-    // Undo the local transform instead of save()/restore() for every character.
-    ctx.translate(m.x, m.y);
-    ctx.rotate(m.rot);
-    ctx.font = '700 ' + m.size + 'px ui-monospace, "Courier New", monospace';
-    ctx.fillStyle = 'hsla(' + m.hue + ', 78%, ' + m.light + '%, ' + m.alpha + ')';
-    ctx.shadowBlur = 0;
-    ctx.fillText(m.ch, 0, 0);
-    ctx.rotate(-m.rot);
-    ctx.translate(-m.x, -m.y);
-  }
+  function fillZBuffer(t, bloom, yaw, camPitch, size) {
+    zbuf.fill(-1e9);
+    occBuf.fill(0);
+    const mobile = W < 700;
+    const uSteps = mobile ? 18 : 24;
+    const vSteps = mobile ? 14 : 18;
 
-  function draw(now) {
-    raf = requestAnimationFrame(draw);
-    const frameInterval = W < 700 ? 45 : 33;
-    if (!W || !H || now - last < frameInterval) return;
-    last = now;
-    if (!start) start = now;
-    const t = (now - start) / 1000;
-    const R = Math.min(W, H) * .405;
-    const cx = W * .5, cy = H * .49;
-    const bloom = Math.max(0, t - .18);
-    const yaw = Math.sin(t * .20) * .075 + t * .025;
-    const pitch = -.16 + Math.sin(t * .16) * .012;
-    const breathe = 1 + Math.sin(t * 1.15) * .012;
-    ctx.clearRect(0, 0, W, H);
+    for (let pi = 0; pi < petals.length; pi++) {
+      const p = petals[pi];
+      const layerLag = (LAYERS.length - 1 - p.layer) * 0.115;
+      const layerBloom = easeOut((bloom - layerLag) / Math.max(0.25, 1 - layerLag * 0.16));
+      if (layerBloom < 0.008) continue;
 
-    const aura = ctx.createRadialGradient(cx, cy, R * .04, cx, cy, R * 1.2);
-    aura.addColorStop(0, "rgba(154, 8, 66, .18)");
-    aura.addColorStop(.48, "rgba(99, 4, 42, .085)");
-    aura.addColorStop(1, "rgba(0, 0, 0, 0)");
-    ctx.fillStyle = aura;
-    ctx.fillRect(0, 0, W, H);
+      for (let ui = 0; ui < uSteps; ui++) {
+        const u = (ui + 0.5) / uSteps;
+        for (let vi = 0; vi < vSteps; vi++) {
+          const v = (vi + 0.5) / vSteps;
+          const point = petalPoint(p, u, v, bloom, t, yaw, camPitch, size);
+          const gx = Math.floor(point.x / cellW);
+          const gy = Math.floor(point.y / cellH);
+          if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) continue;
+          const idx = gy * cols + gx;
+          if (point.z <= zbuf[idx]) continue;
 
-    const marks = [];
-    petals.forEach((p) => {
-      const opened = ease((bloom - p.delay) / 1.55);
-      if (opened < .012) return;
-      const mobile = W < 700;
-      const rows = mobile ? 5 : 8, cols = mobile ? 8 : 13;
-      for (let ri = 0; ri < rows; ri++) {
-        const u = .08 + ri * (mobile ? .18 : .115);
-        for (let ci = 0; ci < cols; ci++) {
-          const v = mobile ? -.84 + ci * .24 : -.90 + ci * .15;
-          const pt = surface(p, u, v, bloom, R * breathe, t);
-          const s = project(pt, R, cx, cy, yaw, pitch);
-          const edge = Math.abs(v);
-          const front = clamp(.58 + s.z / (R * .34) - edge * .20, .12, 1);
-          const shade = clamp(.35 + front * .63 + (p.layer * -.025), .18, 1);
-          const rowText = (ri * 2 + p.index * 3 + ci) % chars.length;
-          const ch = chars[rowText];
-          const tangent = p.angle + yaw + Math.atan2(.15 * Math.cos(u * Math.PI), 1);
-          const depthScale = clamp(s.k, .78, 1.15);
-          marks.push({
-            x: s.x, y: s.y, z: s.z,
-            ch, rot: tangent + v * .075,
-            size: clamp(R * .023 * depthScale, 3.2, 8.1),
-            hue: 337 - p.layer * 1.4,
-            light: 36 + shade * 48,
-            alpha: opened * (.52 + front * .43),
-            glow: front > .76 && W >= 700 ? .10 : 0
-          });
+          const n = surfaceNormal(p, u, v, bloom, t, yaw, camPitch, size, point);
+          const shade = shadeSurface(n, point.z);
+          zbuf[idx] = point.z;
+          occBuf[idx] = 1;
+          shadeBuf[idx] = shade;
+          charBuf[idx] = (gx + gy * 3) % chars.length;
+          alphaBuf[idx] = clamp(layerBloom * (0.70 + shade / 900), 0, 1);
         }
       }
-    });
-
-    // Tight, curled inner petals: this is the spiral heart, not a floating ring.
-    const heart = ease((bloom - .22) / 1.15);
-    for (let i = 0; i < 11; i++) {
-      const a0 = i / 11 * Math.PI * 2 + t * .045;
-      const radius = R * (.018 + (i / 15) * .125) * heart;
-      const petalLen = R * (.095 + .025 * Math.sin(i * 2.1));
-      for (let j = 0; j < 5; j++) {
-        const u = .18 + j * .15;
-        const a = a0 + u * 1.45;
-        const r = radius + petalLen * u;
-        const z = R * (.18 + .045 * Math.sin(u * Math.PI * 2 + i));
-        const s = project({ x: Math.cos(a) * r, y: Math.sin(a) * r, z }, R, cx, cy, yaw, pitch);
-        const pulse = .5 + .5 * Math.sin(t * 1.3 + i * .7 + j);
-        marks.push({
-          x: s.x, y: s.y, z: s.z + R * .08,
-          ch: chars[(i + j * 3) % chars.length],
-          rot: a + Math.PI / 2, size: clamp(R * .022, 3.1, 7.3),
-          hue: 338, light: 48 + pulse * 35,
-          alpha: heart * (.66 + pulse * .28), glow: W >= 700 ? .12 : 0
-        });
-      }
-    }
-
-    // Depth ordering makes rear petals disappear behind the nearer petal surfaces.
-    marks.sort((a, b) => a.z - b.z);
-    for (const m of marks) drawGlyph(m);
-
-    // Opening is staged: a compact bud first, then the outer petals unfurl.
-    const gather = 1 - ease((bloom - 2.15) / .7);
-    if (gather > .01) {
-      for (let i = 0; i < 42; i++) {
-        const a = i * 2.399 + t * .16;
-        const orbit = R * (.34 + (i % 6) * .105) * gather;
-        const x = cx + Math.cos(a) * orbit;
-        const y = cy + Math.sin(a) * orbit * .72;
-        drawGlyph({
-          x, y, rot: a, ch: chars[i % chars.length],
-          size: 4.2, hue: 337, light: 74,
-          alpha: gather * .48, glow: .12
-        });
-      }
     }
   }
+
+  function drawCellLayer(scatterElapsed, drawGlow) {
+    ctx.font = "700 " + fontSize.toFixed(2) + "px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    let lastShade = -1;
+    const mobile = W < 700;
+    if (drawGlow) {
+      glowCtx.clearRect(0, 0, W, H);
+      glowCtx.font = "700 " + fontSize.toFixed(2) + "px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+      glowCtx.textAlign = "center";
+      glowCtx.textBaseline = "middle";
+      glowCtx.fillStyle = "#ff8fc4";
+    }
+
+    for (let idx = 0; idx < total; idx++) {
+      if (!occBuf[idx]) continue;
+      const gx = idx % cols;
+      const gy = (idx / cols) | 0;
+      const detachedDelay = scatterElapsed >= 0
+        ? (1 - gx / cols) * 1.15 + hash2D(gx, gy) * 0.45
+        : Infinity;
+      if (scatterElapsed >= detachedDelay) continue;
+
+      const ch = chars[charBuf[idx]];
+      if (ch === " ") continue;
+      const s = shadeBuf[idx];
+      if (s !== lastShade) {
+        ctx.fillStyle = LUT[s];
+        lastShade = s;
+      }
+      const x = gx * cellW + cellW * 0.5;
+      const y = gy * cellH + cellH * 0.5;
+      ctx.globalAlpha = alphaBuf[idx];
+      ctx.fillText(ch, x, y);
+      if (drawGlow && s > 176 && (!mobile || (idx % 3 === 0))) {
+        glowCtx.globalAlpha = 0.20 + (s - 176) / 420;
+        glowCtx.fillText(ch, x, y);
+      }
+    }
+    ctx.globalAlpha = 1;
+    if (drawGlow) glowCtx.globalAlpha = 1;
+  }
+
+  function snapshotParticles() {
+    particleCount = 0;
+    for (let idx = 0; idx < total && particleCount < MAX_PARTICLES; idx++) {
+      if (!occBuf[idx]) continue;
+      const gx = idx % cols;
+      const gy = (idx / cols) | 0;
+      const n = particleCount++;
+      const h1 = hash2D(gx, gy);
+      const h2 = hash2D(gy, gx);
+      particles.x[n] = gx * cellW + cellW * 0.5;
+      particles.y[n] = gy * cellH + cellH * 0.5;
+      particles.vx[n] = 12 + h1 * 35;
+      particles.vy[n] = -18 + h2 * 36;
+      particles.phase[n] = hash2D(gx + 11, gy + 7) * TAU;
+      particles.delay[n] = (1 - gx / cols) * 1.15 + h1 * 0.45;
+      particles.maxLife[n] = 1.8 + hash2D(gx * 3, gy * 5) * 1.2;
+      particles.life[n] = 0;
+      particles.char[n] = charBuf[idx];
+      particles.shade[n] = shadeBuf[idx];
+    }
+  }
+
+  function drawParticles(scatterElapsed, dt) {
+    ctx.font = "700 " + fontSize.toFixed(2) + "px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    let lastShade = -1;
+    for (let i = 0; i < particleCount; i++) {
+      const age = scatterElapsed - particles.delay[i];
+      if (age < 0 || age > particles.maxLife[i]) continue;
+      const ratio = clamp(age / particles.maxLife[i], 0, 1);
+      const x = particles.x[i] + particles.vx[i] * age + 27 * age * age;
+      const y = particles.y[i] + particles.vy[i] * age
+        + Math.sin(scatterElapsed * 3 + particles.phase[i]) * 22 * age;
+      const shade = particles.shade[i];
+      if (shade !== lastShade) {
+        ctx.fillStyle = LUT[shade];
+        lastShade = shade;
+      }
+      ctx.globalAlpha = Math.pow(1 - ratio, 1.5);
+      ctx.fillText(chars[particles.char[i]], x, y);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function resetCycle(cycle) {
+    cycleNumber = cycle;
+    scatteredCycle = -1;
+    particleCount = 0;
+    forceScatter = false;
+    scatterOrigin = 9.2;
+  }
+
+  function render(now) {
+    raf = requestAnimationFrame(render);
+    if (!W || hidden) return;
+
+    const rawDt = lastFrame ? (now - lastFrame) / 1000 : 1 / 60;
+    const dt = Math.min(0.05, Math.max(0, rawDt));
+    lastFrame = now;
+    if (!paused) elapsed += dt;
+
+    fpsFrames++;
+    if (now - fpsAt > 500) {
+      fps = Math.round(fpsFrames * 1000 / Math.max(1, now - fpsAt));
+      fpsFrames = 0;
+      fpsAt = now;
+    }
+    const cycle = Math.floor(elapsed / 15);
+    const t = elapsed - cycle * 15;
+    if (cycle !== cycleNumber) resetCycle(cycle);
+
+    const bloom = easeOut((t - 0.7) / 4.3);
+    const fadeIn = clamp(t / 0.45, 0, 1);
+    const autoYaw = t * 0.45;
+    const yaw = autoYaw + userYaw;
+    const camPitch = clamp(pitch + userPitch, -0.2, 1.35);
+    const baseSize = Math.min(W, H) * 0.245 * zoom;
+    const breathing = 1 + Math.sin(t * 1.4) * 0.009;
+    const size = baseSize * breathing;
+
+    if (forceScatter && scatteredCycle !== cycleNumber) {
+      scatterOrigin = t;
+      forceScatter = false;
+    }
+    const scatterStarts = t >= 9.2 || scatterOrigin !== 9.2;
+    let scatterElapsed = scatterStarts ? Math.max(0, t - scatterOrigin) : -1;
+    if (scatterStarts && scatteredCycle !== cycleNumber) {
+      fillZBuffer(t, bloom, yaw, camPitch, size);
+      snapshotParticles();
+      scatteredCycle = cycleNumber;
+    }
+
+    ctx.fillStyle = "#000000";
+    ctx.fillRect(0, 0, W, H);
+    fillZBuffer(t, bloom, yaw, camPitch, size);
+    drawCellLayer(scatterElapsed, true);
+
+    if (scatterElapsed >= 0 && scatteredCycle === cycleNumber) {
+      drawParticles(scatterElapsed, dt);
+    }
+
+    // Low-resolution bloom pass keeps the glyph edges crisp on top of the aura.
+    if (W >= 380) {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = W < 700 ? 0.22 : 0.34;
+      ctx.filter = W < 700 ? "blur(4px)" : "blur(6px)";
+      ctx.drawImage(glowCanvas, 0, 0, W, H);
+      ctx.restore();
+      ctx.filter = "none";
+    }
+
+    ctx.globalAlpha = fadeIn;
+    // The title and surrounding UI are outside the canvas; only the rose fades.
+    ctx.globalAlpha = 1;
+
+    if (drag && now - lastPointerAt > 2000) {
+      userYaw *= 0.985;
+      userPitch *= 0.985;
+    }
+    if (!drag) {
+      userYaw += yawVelocity * dt;
+      yawVelocity *= Math.pow(0.08, dt);
+    }
+  }
+
+  function onPointerDown(e) {
+    drag = { x: e.clientX, y: e.clientY, yaw: userYaw, pitch: userPitch };
+    lastPointerAt = performance.now();
+    canvas.setPointerCapture?.(e.pointerId);
+  }
+  function onPointerMove(e) {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    userYaw = drag.yaw + dx * 0.008;
+    userPitch = clamp(drag.pitch + dy * 0.006, -0.45, 0.75);
+    yawVelocity = dx * 0.0009;
+    lastPointerAt = performance.now();
+  }
+  function onPointerUp() { drag = null; }
+
+  canvas.addEventListener("pointerdown", onPointerDown);
+  canvas.addEventListener("pointermove", onPointerMove);
+  canvas.addEventListener("pointerup", onPointerUp);
+  canvas.addEventListener("pointercancel", onPointerUp);
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    zoom = clamp(zoom * (e.deltaY > 0 ? 0.92 : 1.08), 0.68, 1.45);
+  }, { passive: false });
 
   window.addEventListener("resize", resize, { passive: true });
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) cancelAnimationFrame(raf);
-    else { last = 0; raf = requestAnimationFrame(draw); }
+    hidden = document.hidden;
+    lastFrame = 0;
   });
+
+  window.addEventListener("keydown", e => {
+    const target = e.target;
+    if (target && /INPUT|TEXTAREA|SELECT/.test(target.tagName)) return;
+    if (e.code === "Space") { e.preventDefault(); paused = !paused; }
+    if (e.key.toLowerCase() === "r") { elapsed = 0; resetCycle(0); }
+    if (e.key.toLowerCase() === "e") { forceScatter = true; }
+    if (e.key.toLowerCase() === "f") {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+      else document.exitFullscreen?.();
+    }
+  });
+
   if (window.Telegram && window.Telegram.WebApp) {
     window.Telegram.WebApp.ready();
     window.Telegram.WebApp.expand();
-    window.Telegram.WebApp.setHeaderColor("#050207");
-    window.Telegram.WebApp.setBackgroundColor("#050207");
+    window.Telegram.WebApp.setHeaderColor("#000000");
+    window.Telegram.WebApp.setBackgroundColor("#000000");
+  }
+
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    paused = true;
+    elapsed = 6.5;
+  }
+
+  if ("ResizeObserver" in window) {
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+  } else {
+    window.addEventListener("resize", resize, { passive: true });
   }
   resize();
-  raf = requestAnimationFrame(draw);
+  raf = requestAnimationFrame(render);
 })();
