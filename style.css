@@ -37,21 +37,23 @@ h1 {
 }
 .subtitle { margin: 11px 0 0; color: #a9919d; font-size: 13px; }
 .flower-wrap {
-  transform: translateY(-12px);
   width: min(88vw, 800px);
-  height: auto;
+  height: min(calc(100svh - 190px), 760px);
   max-height: none;
-  flex: 1 1 0;
+  flex: 0 1 auto;
   min-height: 0;
   display: grid;
   place-items: center;
   margin: 10px 0 4px;
   position: relative;
+  overflow: hidden;
 }
 .rose-video {
   display: block;
   width: 100%;
   height: 100%;
+  max-height: 100%;
+  min-height: 0;
   object-fit: contain;
   object-position: center;
   background: #000;
@@ -59,7 +61,7 @@ h1 {
 .note { color: #806b77; font-size: 11px; letter-spacing: .025em; margin: 0; }
 @media (max-height: 650px) {
   .app { padding-top: max(18px, env(safe-area-inset-top)); padding-bottom: max(14px, env(safe-area-inset-bottom)); }
-  .flower-wrap { width: min(94vw, 560px); height: auto; max-height: none; flex: 1 1 0; min-height: 0; margin: 6px 0 2px; }
+  .flower-wrap { width: min(94vw, 560px); height: min(calc(100svh - 125px), 520px); max-height: none; flex: 0 1 auto; min-height: 0; margin: 6px 0 2px; }
   h1 { font-size: 32px; }
 }
 @media (min-width: 701px) {
