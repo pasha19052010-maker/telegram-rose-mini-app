@@ -64,7 +64,7 @@
   let zbuf, occBuf, shadeBuf, charBuf, alphaBuf;
   let petals = [];
   let startTime = performance.now();
-  let elapsed = 0, lastFrame = 0, raf = 0;
+  let elapsed = 0, lastFrame = 0, lastRenderAt = 0, raf = 0;
   let paused = false, hidden = false;
   let userYaw = 0, userPitch = 0, yawVelocity = 0;
   let pitch = 0.47, zoom = 1;
@@ -343,6 +343,9 @@
   function render(now) {
     raf = requestAnimationFrame(render);
     if (!W || hidden) return;
+    const frameGap = W < 700 ? 1000 / 30 : 1000 / 60;
+    if (lastRenderAt && now - lastRenderAt < frameGap) return;
+    lastRenderAt = now;
 
     const rawDt = lastFrame ? (now - lastFrame) / 1000 : 1 / 60;
     const dt = Math.min(0.05, Math.max(0, rawDt));
@@ -443,6 +446,7 @@
   document.addEventListener("visibilitychange", () => {
     hidden = document.hidden;
     lastFrame = 0;
+    lastRenderAt = 0;
   });
 
   window.addEventListener("keydown", e => {
