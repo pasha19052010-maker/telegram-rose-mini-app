@@ -1,15 +1,14 @@
 const BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || "").trim();
 const WEBHOOK_SECRET = (process.env.TELEGRAM_WEBHOOK_SECRET || "").trim();
-const ROSE_URL = (process.env.ROSE_APP_URL || "https://cute-rose.vercel.app").trim();
+const MINI_APP_LINK = (process.env.TELEGRAM_MINI_APP_LINK || "https://t.me/RosivaBot?startapp").trim();
 
-async function sendMessage(chatId, text, parseMode, replyMarkup) {
+async function sendMessage(chatId, text, replyMarkup) {
   const response = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       chat_id: chatId,
       text,
-      ...(parseMode ? { parse_mode: parseMode } : {}),
       ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
       disable_web_page_preview: true
     })
@@ -38,18 +37,17 @@ export default async function handler(req, res) {
     if (command === "/start" || command === "/help") {
       await sendMessage(
         message.chat.id,
-        "Привет! 🌹\\n\\nОтправь /share, и я пришлю кнопку, которая откроет розу прямо внутри Telegram."
+        "Привет! 🌹\\n\\nОтправь /share, и я пришлю кнопку, которую можно переслать другому человеку. Она откроет розу внутри Telegram."
       );
     } else if (command === "/share") {
       await sendMessage(
         message.chat.id,
         "🌹 Это для тебя",
-        undefined,
         {
           inline_keyboard: [[
             {
               text: "🌹 Это для тебя",
-              web_app: { url: ROSE_URL }
+              url: MINI_APP_LINK
             }
           ]]
         }
