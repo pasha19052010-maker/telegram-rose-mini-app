@@ -1,7 +1,7 @@
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET;
 const SETUP_KEY = process.env.TELEGRAM_SETUP_KEY;
-const APP_URL = process.env.ROSE_APP_URL || "https://cute-rose.vercel.app";
+const WEBHOOK_BASE_URL = process.env.TELEGRAM_WEBHOOK_BASE_URL || "https://telegram-rose-mini-app.vercel.app";
 
 export default async function handler(req, res) {
   if (req.method !== "GET") return res.status(405).send("Method not allowed");
@@ -14,7 +14,7 @@ export default async function handler(req, res) {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      url: APP_URL.replace(/\/$/, "") + "/api/telegram",
+      url: WEBHOOK_BASE_URL.replace(/\/$/, "") + "/api/telegram",
       secret_token: WEBHOOK_SECRET,
       allowed_updates: ["message"]
     })
