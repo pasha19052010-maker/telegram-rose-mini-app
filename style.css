@@ -70,18 +70,22 @@ h1 {
 }
 
 
-/* Soft rose-lit background */
-:root { background: #10070e; }
+/* Match the page backdrop to the rose video's plum gradient. */
+:root { background: #210f1b; }
 html, body {
   background:
-    radial-gradient(ellipse at 50% 42%, rgba(111, 35, 75, .28) 0%, rgba(50, 16, 38, .16) 34%, transparent 68%),
-    radial-gradient(ellipse at 12% 18%, rgba(91, 37, 71, .22) 0%, transparent 48%),
-    radial-gradient(ellipse at 88% 78%, rgba(119, 43, 74, .18) 0%, transparent 46%),
-    linear-gradient(145deg, #160b14 0%, #0c080d 48%, #190b15 100%);
+    radial-gradient(ellipse at 50% 52%,
+      rgba(73, 31, 51, .96) 0%,
+      rgba(56, 30, 43, .94) 27%,
+      rgba(42, 20, 33, .98) 54%,
+      #210f1b 78%,
+      #170b15 100%);
 }
 .app {
   background:
-    radial-gradient(ellipse at 50% 58%, rgba(155, 55, 96, .13) 0%, transparent 53%);
+    radial-gradient(ellipse at 50% 55%,
+      rgba(73, 31, 51, .10) 0%,
+      transparent 62%);
 }
 .app::before {
   content: "";
@@ -90,9 +94,9 @@ html, body {
   inset: -18%;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 50% 48%, rgba(218, 91, 139, .10) 0%, transparent 43%),
-    radial-gradient(ellipse at 18% 72%, rgba(107, 40, 78, .12) 0%, transparent 36%),
-    radial-gradient(ellipse at 82% 25%, rgba(107, 40, 78, .10) 0%, transparent 34%);
+    radial-gradient(ellipse at 50% 48%, rgba(218, 91, 139, .07) 0%, transparent 48%),
+    radial-gradient(ellipse at 18% 72%, rgba(107, 40, 78, .08) 0%, transparent 40%),
+    radial-gradient(ellipse at 82% 25%, rgba(107, 40, 78, .07) 0%, transparent 38%);
   filter: blur(28px);
 }
 .app::after {
@@ -101,14 +105,10 @@ html, body {
   z-index: -1;
   inset: 0;
   pointer-events: none;
-  opacity: .16;
+  opacity: .12;
   background-image:
-    radial-gradient(rgba(255, 220, 235, .22) .6px, transparent .8px);
+    radial-gradient(rgba(255, 220, 235, .18) .6px, transparent .8px);
   background-size: 19px 19px;
   mask-image: radial-gradient(ellipse at center, #000 0%, transparent 76%);
 }
-.rose-video { background: transparent; }
-
-
-/* Blend the black pixels of the supplied rose video into the page background. */
-.rose-video { mix-blend-mode: screen; }
+.rose-video { background: transparent; mix-blend-mode: normal; }
