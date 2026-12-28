@@ -13,8 +13,17 @@
     <div class="eyebrow">маленький знак внимания</div>
     <h1>Для тебя</h1>
     <p class="subtitle">Одна роза — просто так.</p>
-    <section class="flower-wrap" aria-label="Роза, нарисованная словами">
-      <canvas id="rose" aria-label="Роза из повторяющейся надписи «for you»"></canvas>
+    <section class="flower-wrap" aria-label="Анимация розы">
+      <video
+        class="rose-video"
+        src="rose.mp4"
+        autoplay
+        muted
+        playsinline
+        loop
+        preload="auto"
+        aria-label="Анимированная роза"
+      ></video>
     </section>
     <p class="note">Пусть этот день станет немного теплее.</p>
   </main>
