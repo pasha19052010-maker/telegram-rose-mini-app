@@ -1,7 +1,9 @@
 (() => {
   const canvas = document.getElementById("rose");
   if (!canvas) return;
-  const ctx = canvas.getContext("2d", { alpha: true });
+  const ctx = canvas.getContext("2d", { alpha: false, desynchronized: true });
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
   const phrase = "for you";
   const chars = Array.from(phrase);
   let W = 0, H = 0, DPR = 1, raf = 0, last = 0, start = 0;
@@ -13,7 +15,7 @@
   function resize() {
     const r = canvas.getBoundingClientRect();
     W = r.width; H = r.height;
-    DPR = Math.min(window.devicePixelRatio || 1, W < 700 ? 1.1 : 1.25);
+    DPR = Math.min(window.devicePixelRatio || 1, W < 700 ? 0.95 : 1.15);
     canvas.width = Math.max(1, Math.round(W * DPR));
     canvas.height = Math.max(1, Math.round(H * DPR));
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -75,24 +77,20 @@
   }
 
   function drawGlyph(m) {
-    ctx.save();
+    // Undo the local transform instead of save()/restore() for every character.
     ctx.translate(m.x, m.y);
     ctx.rotate(m.rot);
     ctx.font = '700 ' + m.size + 'px ui-monospace, "Courier New", monospace';
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
     ctx.fillStyle = 'hsla(' + m.hue + ', 78%, ' + m.light + '%, ' + m.alpha + ')';
-    if (m.glow && W >= 700) {
-      ctx.shadowColor = 'hsla(336, 90%, 62%, ' + m.glow + ')';
-      ctx.shadowBlur = m.size * .85;
-    }
+    ctx.shadowBlur = 0;
     ctx.fillText(m.ch, 0, 0);
-    ctx.restore();
+    ctx.rotate(-m.rot);
+    ctx.translate(-m.x, -m.y);
   }
 
   function draw(now) {
     raf = requestAnimationFrame(draw);
-    const frameInterval = W < 700 ? 42 : 33;
+    const frameInterval = W < 700 ? 45 : 33;
     if (!W || !H || now - last < frameInterval) return;
     last = now;
     if (!start) start = now;
@@ -117,11 +115,11 @@
       const opened = ease((bloom - p.delay) / 1.55);
       if (opened < .012) return;
       const mobile = W < 700;
-      const rows = mobile ? 6 : 8, cols = mobile ? 10 : 13;
+      const rows = mobile ? 5 : 8, cols = mobile ? 8 : 13;
       for (let ri = 0; ri < rows; ri++) {
-        const u = .08 + ri * (mobile ? .145 : .115);
+        const u = .08 + ri * (mobile ? .18 : .115);
         for (let ci = 0; ci < cols; ci++) {
-          const v = mobile ? -.88 + ci * .195 : -.90 + ci * .15;
+          const v = mobile ? -.84 + ci * .24 : -.90 + ci * .15;
           const pt = surface(p, u, v, bloom, R * breathe, t);
           const s = project(pt, R, cx, cy, yaw, pitch);
           const edge = Math.abs(v);
