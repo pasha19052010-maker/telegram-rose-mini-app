@@ -17,12 +17,13 @@
   const chars = Array.from(phrase);
   const TAU = Math.PI * 2;
   const LAYERS = [
-    { k: 5,  length: 0.58, width: 0.65, tilt: 0.16, curl: 0.25, radial: 0.035, phase: 0.00 },
-    { k: 7,  length: 0.72, width: 0.80, tilt: 0.34, curl: 0.42, radial: 0.075, phase: 0.31 },
-    { k: 8,  length: 0.86, width: 0.94, tilt: 0.54, curl: 0.62, radial: 0.12,  phase: 0.17 },
-    { k: 10, length: 1.00, width: 1.06, tilt: 0.76, curl: 0.82, radial: 0.16,  phase: 0.34 },
-    { k: 11, length: 1.12, width: 1.16, tilt: 0.98, curl: 1.04, radial: 0.20,  phase: 0.13 },
-    { k: 12, length: 1.22, width: 1.24, tilt: 1.18, curl: 1.22, radial: 0.24,  phase: 0.28 }
+    // Inner spiral core, then five overlapping rose tiers (53 petals total).
+    { k: 5,  length: 0.48, width: 0.54, tilt: 0.12, curl: 1.28, radial: 0.018, phase: 0.00, wrap: 1.05 },
+    { k: 7,  length: 0.66, width: 0.76, tilt: 0.38, curl: 1.02, radial: 0.055, phase: 0.39, wrap: 0.72 },
+    { k: 8,  length: 0.84, width: 0.96, tilt: 0.64, curl: 0.82, radial: 0.105, phase: 0.18, wrap: 0.42 },
+    { k: 10, length: 1.00, width: 1.10, tilt: 0.86, curl: 0.66, radial: 0.155, phase: 0.34, wrap: 0.25 },
+    { k: 11, length: 1.12, width: 1.22, tilt: 1.08, curl: 0.54, radial: 0.205, phase: 0.14, wrap: 0.15 },
+    { k: 12, length: 1.22, width: 1.30, tilt: 1.24, curl: 0.46, radial: 0.255, phase: 0.29, wrap: 0.08 }
   ];
 
   const paletteStops = [
@@ -67,7 +68,7 @@
   let elapsed = 0, lastFrame = 0, lastRenderAt = 0, raf = 0;
   let paused = false, hidden = false;
   let userYaw = 0, userPitch = 0, yawVelocity = 0;
-  let pitch = 0.47, zoom = 1;
+  let pitch = 0.49, zoom = 1;
   let drag = null, lastPointerAt = 0;
   let cycleNumber = -1, scatteredCycle = -1, scatterOrigin = 9.2;
   let forceScatter = false, fps = 0, fpsFrames = 0, fpsAt = 0;
@@ -93,16 +94,20 @@
     for (let layer = 0; layer < LAYERS.length; layer++) {
       const spec = LAYERS[layer];
       for (let i = 0; i < spec.k; i++) {
+        const step = TAU * i / spec.k;
+        // A small alternating phase offset prevents stamped, spoke-like rings.
+        const organic = Math.sin(i * 2.399 + layer * 1.71) * 0.035;
         petals.push({
           index: index++,
           layer,
-          angle: (TAU * i) / spec.k + spec.phase + layer * 0.07,
-          length: spec.length,
-          width: spec.width,
+          angle: step + spec.phase + layer * 0.11 + organic,
+          length: spec.length * (0.96 + 0.06 * Math.sin(i * 1.73 + layer)),
+          width: spec.width * (0.94 + 0.08 * Math.cos(i * 2.17 + layer * 0.7)),
           tilt: spec.tilt,
           curl: spec.curl,
-          radial: spec.radial,
-          phase: spec.phase
+          radial: spec.radial + (i % 2 ? 0.012 : -0.006),
+          phase: spec.phase,
+          wrap: spec.wrap
         });
       }
     }
@@ -141,31 +146,42 @@
   // A single curved, cupped petal. u follows the petal from base to tip;
   // v crosses its width. The outer lip rolls back instead of ending in a cone.
   function petalPoint(p, u, v, bloom, time, yaw, camPitch, size) {
-    const layerLag = (LAYERS.length - 1 - p.layer) * 0.115;
+    // The core opens first. Outer tiers follow it, like a real rose unfurling.
+    const layerLag = p.layer * 0.075;
     const layerBloom = easeOut((bloom - layerLag) / Math.max(0.25, 1 - layerLag * 0.16));
-    const breath = Math.sin(time * 1.4 + p.layer * 0.6) * 0.018 * layerBloom;
-    const tilt = mix(0.06, p.tilt, layerBloom) + breath;
+    const breath = Math.sin(time * 1.35 + p.layer * 0.63 + p.index * 0.09) * 0.012 * layerBloom;
+    const tilt = mix(0.035, p.tilt, layerBloom) + breath;
     const curl = p.curl * layerBloom;
-    const a = tilt + curl * Math.pow(u, 1.55);
+    const a = tilt + curl * Math.pow(u, 1.42);
 
     const vc = v * 2 - 1;
-    const widthProfile = Math.sin(Math.pow(u, 0.72) * Math.PI * 0.96);
-    const halfWidth = widthProfile * p.width * 0.48;
-    const cupDepth = (1 - vc * vc) * (0.14 + 0.12 * u) * (1 - 0.35 * layerBloom);
-    const lipT = u > 0.55 ? Math.pow((u - 0.55) / 0.45, 2) : 0;
-    const lipRipple = Math.sin(vc * Math.PI * 2 + p.index * 1.7) * 0.028 * lipT;
-    const rolledLip = Math.pow(Math.abs(vc), 2.5) * 0.055 * Math.sin(Math.PI * u) * curl;
-    const ridge = 0.025 * Math.cos(vc * Math.PI * 1.4) * Math.sin(Math.PI * u);
+    // Narrow attachment, broad rounded shoulder, and a softly rolled rounded tip.
+    const baseOpen = smooth(u / 0.20);
+    const tipRound = 1 - 0.22 * smooth((u - 0.84) / 0.16);
+    const shoulder = 0.88 + 0.12 * Math.sin(Math.PI * clamp((u - 0.08) / 0.92, 0, 1));
+    const halfWidth = baseOpen * tipRound * shoulder * p.width * 0.48;
+    const cup = (1 - vc * vc);
+    const cupDepth = cup * (0.105 + 0.11 * u);
+    const lipT = smooth((u - 0.66) / 0.34);
+    const lipRipple = Math.sin(vc * Math.PI * 2.2 + p.index * 1.37) * 0.018 * lipT;
+    const edgeRoll = Math.pow(Math.abs(vc), 2.1) * (0.035 + 0.045 * curl) * smooth((u - 0.50) / 0.50);
+    const centralRidge = 0.018 * Math.cos(vc * Math.PI) * Math.sin(Math.PI * u);
+    const asymmetry = Math.sin(u * 5.2 + p.index * 0.71) * 0.012 * Math.abs(vc);
 
-    const r = p.radial + Math.sin(a) * (u * p.length) + cupDepth * 0.42 + ridge * 0.18;
+    // Inner petals curl around the core; outer petals flare into the broad skirt.
+    const spiralTurn = p.wrap * (1 - u) * (0.72 + 0.28 * Math.sin(Math.PI * u));
+    const phi = p.angle + yaw + spiralTurn;
+    const radialReach = Math.sin(a) * (u * p.length);
+    const r = p.radial + radialReach + edgeRoll * 0.42 + centralRidge * 0.15 - cupDepth * 0.12;
     const y = Math.cos(a) * (u * p.length)
-      - u * u * p.curl * 0.12 * layerBloom
-      + lipRipple * 0.22
-      - rolledLip
-      + ridge * 0.3;
-    const across = vc * halfWidth + lipRipple * 0.24;
+      - u * u * p.curl * 0.105 * layerBloom
+      - cupDepth * 0.20
+      + edgeRoll
+      + lipRipple * 0.20
+      + centralRidge * 0.25
+      + asymmetry;
 
-    const phi = p.angle + yaw;
+    const across = vc * halfWidth + lipRipple * 0.18;
     const wx = across * Math.cos(phi) + r * Math.sin(phi);
     const wz = -across * Math.sin(phi) + r * Math.cos(phi);
     const wy = y;
@@ -196,7 +212,7 @@
   }
 
   function shadeSurface(n, depth) {
-    const lx = -0.45, ly = 0.70, lz = 0.55;
+    const lx = -0.45, ly = -0.70, lz = 0.55;
     const ll = Math.sqrt(lx * lx + ly * ly + lz * lz);
     const dot = (n[0] * lx + n[1] * ly + n[2] * lz) / ll;
     const diffuse = Math.max(0, dot) + Math.max(0, -dot) * 0.28;
@@ -217,7 +233,7 @@
 
     for (let pi = 0; pi < petals.length; pi++) {
       const p = petals[pi];
-      const layerLag = (LAYERS.length - 1 - p.layer) * 0.115;
+      const layerLag = p.layer * 0.075;
       const layerBloom = easeOut((bloom - layerLag) / Math.max(0.25, 1 - layerLag * 0.16));
       if (layerBloom < 0.008) continue;
 
@@ -367,7 +383,7 @@
     const autoYaw = t * 0.45;
     const yaw = autoYaw + userYaw;
     const camPitch = clamp(pitch + userPitch, -0.2, 1.35);
-    const baseSize = Math.min(W, H) * 0.245 * zoom;
+    const baseSize = Math.min(W, H) * 0.255 * zoom;
     const breathing = 1 + Math.sin(t * 1.4) * 0.009;
     const size = baseSize * breathing;
 
