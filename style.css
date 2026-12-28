@@ -108,3 +108,7 @@ html, body {
   mask-image: radial-gradient(ellipse at center, #000 0%, transparent 76%);
 }
 .rose-video { background: transparent; }
+
+
+/* Blend the black pixels of the supplied rose video into the page background. */
+.rose-video { mix-blend-mode: screen; }
