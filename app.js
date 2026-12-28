@@ -10,7 +10,7 @@
   function resize() {
     const r = canvas.getBoundingClientRect();
     w = r.width; h = r.height;
-    dpr = Math.min(devicePixelRatio || 1, 2);
+    dpr = Math.min(devicePixelRatio || 1, 1.5);
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -85,7 +85,7 @@
 
   function draw(now) {
     raf = requestAnimationFrame(draw);
-    if (!w || !h || now - lastFrame < 30) return;
+    if (!w || !h || now - lastFrame < 40) return;
     lastFrame = now;
     if (!started) started = now;
     const t = (now - started) / 1000;
@@ -102,7 +102,7 @@
     ctx.fillRect(0, 0, w, h);
 
     const points = [];
-    const stepU = .105, stepV = .29;
+    const stepU = .15, stepV = .42;
     petals.forEach((p, pi) => {
       for (let u = .075; u < .985; u += stepU) {
         for (let v = -.92; v <= .921; v += stepV) {
@@ -138,8 +138,8 @@
     const centreOpen = ease((t - 1.05) / 2.2);
     if (centreOpen > 0) {
       const chars = Array.from("для тебя · ");
-      for (let i = 0; i < 230; i++) {
-        const q = i / 229;
+      for (let i = 0; i < 96; i++) {
+        const q = i / 95;
         const a = q * Math.PI * 9.5 - t * .025;
         const r = R * (.012 + q * .205) * centreOpen;
         const x = cx + Math.cos(a) * r;
@@ -151,7 +151,7 @@
     }
 
     // A few restrained glints appear only as the outer petals finish opening.
-    const glints = 18;
+    const glints = 10;
     for (let i = 0; i < glints; i++) {
       const phase = (t - 2.9 - i * .07);
       if (phase < 0) continue;
