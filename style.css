@@ -69,22 +69,20 @@ h1 {
   .flower-wrap { margin: 12px 0 6px; }
 }
 
-
-/* Match the page backdrop to the rose video's plum gradient. */
-:root { background: #210f1b; }
+/* Page backdrop sampled from rose_site_background2.mp4. */
+:root { background: #3a0b1f; }
 html, body {
   background:
-    radial-gradient(ellipse at 50% 52%,
-      rgba(73, 31, 51, .96) 0%,
-      rgba(56, 30, 43, .94) 27%,
-      rgba(42, 20, 33, .98) 54%,
-      #210f1b 78%,
-      #170b15 100%);
+    radial-gradient(ellipse at 50% 68%,
+      #684257 0%,
+      #622941 27%,
+      #4c1b31 58%,
+      #3a0b1f 100%);
 }
 .app {
   background:
-    radial-gradient(ellipse at 50% 55%,
-      rgba(73, 31, 51, .10) 0%,
+    radial-gradient(ellipse at 50% 68%,
+      rgba(104, 66, 87, .12) 0%,
       transparent 62%);
 }
 .app::before {
@@ -94,9 +92,9 @@ html, body {
   inset: -18%;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 50% 48%, rgba(218, 91, 139, .07) 0%, transparent 48%),
-    radial-gradient(ellipse at 18% 72%, rgba(107, 40, 78, .08) 0%, transparent 40%),
-    radial-gradient(ellipse at 82% 25%, rgba(107, 40, 78, .07) 0%, transparent 38%);
+    radial-gradient(ellipse at 50% 68%, rgba(166, 91, 126, .07) 0%, transparent 48%),
+    radial-gradient(ellipse at 18% 72%, rgba(89, 29, 57, .08) 0%, transparent 40%),
+    radial-gradient(ellipse at 82% 25%, rgba(89, 29, 57, .07) 0%, transparent 38%);
   filter: blur(28px);
 }
 .app::after {
