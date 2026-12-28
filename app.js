@@ -68,7 +68,7 @@
   let elapsed = 0, lastFrame = 0, lastRenderAt = 0, raf = 0;
   let paused = false, hidden = false;
   let userYaw = 0, userPitch = 0, yawVelocity = 0;
-  let pitch = 0.49, zoom = 1;
+  let pitch = 0.24, zoom = 1;
   let drag = null, lastPointerAt = 0;
   let cycleNumber = -1, scatteredCycle = -1, scatterOrigin = 9.2;
   let forceScatter = false, fps = 0, fpsFrames = 0, fpsAt = 0;
@@ -143,24 +143,22 @@
     buildFlower();
   }
 
-  // A single curved, cupped petal. u follows the petal from base to tip;
-  // v crosses its width. The outer lip rolls back instead of ending in a cone.
+  // Petal mesh in the flower's FRONT plane: angle rotates around the
+  // viewing axis, not around the vertical axis. This is the key orientation
+  // correction: the old mapping put the bloom edge-on, so it read as a disk.
   function petalPoint(p, u, v, bloom, time, yaw, camPitch, size) {
-    // The core opens first. Outer tiers follow it, like a real rose unfurling.
     const layerLag = p.layer * 0.075;
     const layerBloom = easeOut((bloom - layerLag) / Math.max(0.25, 1 - layerLag * 0.16));
     const breath = Math.sin(time * 1.35 + p.layer * 0.63 + p.index * 0.09) * 0.012 * layerBloom;
     const tilt = mix(0.035, p.tilt, layerBloom) + breath;
     const curl = p.curl * layerBloom;
-    const a = tilt + curl * Math.pow(u, 1.42);
 
     const vc = v * 2 - 1;
-    // Narrow attachment, broad rounded shoulder, and a softly rolled rounded tip.
     const baseOpen = smooth(u / 0.20);
     const tipRound = 1 - 0.22 * smooth((u - 0.84) / 0.16);
     const shoulder = 0.88 + 0.12 * Math.sin(Math.PI * clamp((u - 0.08) / 0.92, 0, 1));
     const halfWidth = baseOpen * tipRound * shoulder * p.width * 0.48;
-    const cup = (1 - vc * vc);
+    const cup = 1 - vc * vc;
     const cupDepth = cup * (0.105 + 0.11 * u);
     const lipT = smooth((u - 0.66) / 0.34);
     const lipRipple = Math.sin(vc * Math.PI * 2.2 + p.index * 1.37) * 0.018 * lipT;
@@ -168,26 +166,26 @@
     const centralRidge = 0.018 * Math.cos(vc * Math.PI) * Math.sin(Math.PI * u);
     const asymmetry = Math.sin(u * 5.2 + p.index * 0.71) * 0.012 * Math.abs(vc);
 
-    // Inner petals curl around the core; outer petals flare into the broad skirt.
+    // The inner five petals spiral tightly; outer tiers overlap in a broad rosette.
     const spiralTurn = p.wrap * (1 - u) * (0.72 + 0.28 * Math.sin(Math.PI * u));
     const phi = p.angle + yaw + spiralTurn;
-    const radialReach = Math.sin(a) * (u * p.length);
-    const r = p.radial + radialReach + edgeRoll * 0.42 + centralRidge * 0.15 - cupDepth * 0.12;
-    const y = Math.cos(a) * (u * p.length)
-      - u * u * p.curl * 0.105 * layerBloom
-      - cupDepth * 0.20
+    const radial = p.radial + u * p.length;
+    const across = vc * halfWidth + lipRipple * 0.18;
+
+    // Local XY is the visible flower face. Z carries the cup, folded lip,
+    // and tier depth, so the z-buffer can correctly hide rear petals.
+    const wx = Math.sin(phi) * radial + Math.cos(phi) * across;
+    const faceY = Math.cos(phi) * radial - Math.sin(phi) * across;
+    const depth = p.layer * 0.026
+      + Math.sin(tilt + curl * Math.pow(u, 1.42)) * u * p.length * 0.20
+      - cupDepth * 0.34
       + edgeRoll
       + lipRipple * 0.20
       + centralRidge * 0.25
       + asymmetry;
 
-    const across = vc * halfWidth + lipRipple * 0.18;
-    const wx = across * Math.cos(phi) + r * Math.sin(phi);
-    const wz = -across * Math.sin(phi) + r * Math.cos(phi);
-    const wy = y;
-
-    const py = wy * Math.cos(camPitch) - wz * Math.sin(camPitch);
-    const pz = wy * Math.sin(camPitch) + wz * Math.cos(camPitch);
+    const py = faceY * Math.cos(camPitch) - depth * Math.sin(camPitch);
+    const pz = faceY * Math.sin(camPitch) + depth * Math.cos(camPitch);
     const perspective = 4.8 / Math.max(2.2, 4.8 - pz);
     return {
       x: W * 0.5 + wx * size * perspective,
