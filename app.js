@@ -161,7 +161,7 @@
     const baseOpen = smooth(u / 0.16);
     const ovalProfile = Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(u, 0.86))), 0.72);
     const shoulder = 0.86 + 0.14 * Math.sin(Math.PI * u);
-    const halfWidth = baseOpen * ovalProfile * shoulder * p.width * 0.55;
+    const halfWidth = baseOpen * ovalProfile * shoulder * p.width * 0.33;
     const cup = 1 - vc * vc;
     const cupDepth = cup * (0.105 + 0.11 * u);
     const lipT = smooth((u - 0.66) / 0.34);
@@ -391,7 +391,7 @@
     const autoYaw = Math.sin(t * 0.18) * 0.06;
     const yaw = autoYaw + userYaw;
     const camPitch = clamp(pitch + userPitch, -0.2, 1.35);
-    const baseSize = Math.min(W, H) * 0.285 * zoom;
+    const baseSize = Math.min(W, H) * 0.305 * zoom;
     const breathing = 1 + Math.sin(t * 1.4) * 0.009;
     const size = baseSize * breathing;
 
