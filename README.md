@@ -28,12 +28,13 @@ Configure these Environment Variables in Vercel (Project → Settings → Enviro
 - `TELEGRAM_BOT_TOKEN` — token from @BotFather (keep it secret).
 - `TELEGRAM_WEBHOOK_SECRET` — a random secret string (1–256 characters; use letters and numbers).
 - `TELEGRAM_SETUP_KEY` — a different random secret used only once to configure the webhook.
-- `ROSE_APP_URL` — optional; defaults to `https://cute-rose.vercel.app`. Set this to the public URL of this app if that domain is not the active deployment alias.
+- `ROSE_APP_URL` — optional; defaults to `https://cute-rose.vercel.app`. This is the destination opened by the clickable message.
+- `TELEGRAM_WEBHOOK_BASE_URL` — optional; defaults to `https://telegram-rose-mini-app.vercel.app`. This must be the public Vercel domain that hosts `/api/telegram`.
 
 After adding the variables, redeploy the project. Then open this URL once, replacing `YOUR_SETUP_KEY` with the value you set:
 
 ```
-https://cute-rose.vercel.app/api/setup-webhook?key=YOUR_SETUP_KEY
+https://telegram-rose-mini-app.vercel.app/api/setup-webhook?key=YOUR_SETUP_KEY
 ```
 
 A successful response contains `"ok": true`. Then open @RosivaBot and send `/start`, followed by `/share`.
