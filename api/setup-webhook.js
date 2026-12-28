@@ -1,4 +1,4 @@
-const BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || "").trim();
+const BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || "").replace(/\\s+/g, "");
 const WEBHOOK_SECRET = (process.env.TELEGRAM_WEBHOOK_SECRET || "").trim();
 const SETUP_KEY = (process.env.TELEGRAM_SETUP_KEY || "").trim();
 const WEBHOOK_BASE_URL = (
