@@ -36,6 +36,7 @@ h1 {
 }
 .subtitle { margin: 11px 0 0; color: #a9919d; font-size: 13px; }
 .flower-wrap {
+  transform: translateY(-30px);
   width: min(88vw, 800px);
   height: min(78svh, 760px);
   max-height: 78svh;
