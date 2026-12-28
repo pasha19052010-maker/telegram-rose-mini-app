@@ -112,11 +112,11 @@
     makePetalPath(halfWidth, length);
 
     const gradient = ctx.createLinearGradient(0, 0, 0, -length);
-    gradient.addColorStop(0, "#5a092b");
-    gradient.addColorStop(0.27, p.layer < 2 ? "#981044" : "#a91550");
-    gradient.addColorStop(0.62, p.layer < 2 ? "#df347d" : "#ed438e");
-    gradient.addColorStop(0.88, "#ff8fc1");
-    gradient.addColorStop(1, "#ffe0ed");
+    gradient.addColorStop(0, "#26020f");
+    gradient.addColorStop(0.27, p.layer < 2 ? "#550822" : "#700a30");
+    gradient.addColorStop(0.62, p.layer < 2 ? "#aa124e" : "#bd155b");
+    gradient.addColorStop(0.88, "#e84487");
+    gradient.addColorStop(1, "#ffb8d2");
 
     ctx.globalAlpha = clamp(0.72 + open * 0.28, 0, 1);
     ctx.shadowColor = "rgba(255, 34, 120, 0.24)";
