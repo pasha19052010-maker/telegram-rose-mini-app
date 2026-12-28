@@ -2,154 +2,201 @@
   const canvas = document.getElementById("rose");
   const ctx = canvas.getContext("2d", { alpha: true });
   const phrase = "для тебя · ";
-  let width = 0, height = 0, dpr = 1, frame = 0;
-  let startedAt = 0;
+  let width = 0, height = 0, dpr = 1, raf = 0, start = 0;
 
-  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-  const easeOut = (v) => 1 - Math.pow(1 - clamp(v, 0, 1), 3);
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const smooth = (v) => {
+    v = clamp(v);
+    return v * v * (3 - 2 * v);
+  };
 
   function resize() {
     const rect = canvas.getBoundingClientRect();
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
     width = rect.width;
     height = rect.height;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
-  // Rounded, overlapping lobes create the silhouette of a layered rose bud.
-  function roseRadius(angle, layer = 0) {
-    const petals = 1 + layer * 0.035;
-    const broad = 0.73 + 0.16 * Math.cos(7 * angle + 0.28) +
-      0.055 * Math.cos(14 * angle - 0.55);
-    const softEdge = 0.025 * Math.sin(19 * angle + layer * 0.6);
-    return (broad + softEdge) * petals;
+  // One curved, cupped petal. The lettering is clipped to this exact shape.
+  function petalPath(length, halfWidth) {
+    const w = halfWidth, l = length;
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.10, 0);
+    ctx.bezierCurveTo(-w * 0.78, -l * 0.17, -w * 0.61, -l * 0.76, -w * 0.07, -l);
+    ctx.bezierCurveTo(w * 0.31, -l * 1.035, w * 0.72, -l * 0.48, w * 0.12, 0);
+    ctx.quadraticCurveTo(0, l * 0.055, -w * 0.10, 0);
+    ctx.closePath();
   }
 
-  function traceRose(cx, cy, radius, layer, time, scale = 1) {
-    const steps = 300;
-    ctx.beginPath();
-    for (let i = 0; i <= steps; i++) {
-      const a = i / steps * Math.PI * 2;
-      const r = roseRadius(a, layer) * radius * scale;
-      const x = cx + Math.cos(a) * r;
-      const y = cy + Math.sin(a) * r * 0.96;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+  function drawPetal(spec, index, elapsed, fontSize) {
+    const { angle, ring, count, length, width: petalWidth, base, delay, shade } = spec;
+    const open = smooth((elapsed - delay) / 1.75);
+    if (open <= 0.001) return;
+
+    // Petals begin folded together, then fan out into their final positions.
+    const spread = 0.12 + open * 0.88;
+    const turn = angle * spread;
+    const grow = 0.12 + open * 0.88;
+    const len = length * grow;
+    const half = petalWidth * grow;
+    const breathing = 1 + Math.sin(elapsed * 1.05 + index * 0.7) * 0.008;
+    const bx = Math.cos(turn) * base * open;
+    const by = Math.sin(turn) * base * open;
+
+    ctx.save();
+    ctx.translate(bx, by);
+    ctx.rotate(turn + Math.PI / 2 + (1 - open) * (angle * 0.3));
+    ctx.scale(breathing, 1);
+
+    // Soft shadow underneath each overlapping layer gives the flower depth.
+    petalPath(len, half);
+    ctx.shadowColor = "rgba(244, 35, 112, 0.22)";
+    ctx.shadowBlur = 7;
+    const gradient = ctx.createLinearGradient(-half, -len, half, 0);
+    gradient.addColorStop(0, `rgba(65, 5, 30, ${0.48 + shade * 0.08})`);
+    gradient.addColorStop(0.48, `rgba(155, 18, 69, ${0.28 + shade * 0.08})`);
+    gradient.addColorStop(1, "rgba(35, 3, 19, 0.72)");
+    ctx.fillStyle = gradient;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Fine rows of words follow the curved body of each individual petal.
+    ctx.save();
+    petalPath(len, half);
+    ctx.clip();
+    ctx.font = `600 ${fontSize}px Arial, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const step = fontSize * 1.08;
+    let row = 0;
+    for (let y = -len * 0.94; y < -len * 0.035; y += step) {
+      const t = clamp((-y / len), 0, 1);
+      const belly = Math.pow(Math.sin(Math.PI * t), 0.72);
+      const span = half * 0.72 * belly;
+      const curve = Math.sin(t * Math.PI) * half * 0.09;
+      const n = Math.max(1, Math.floor((span * 2) / (fontSize * 2.9)));
+      for (let j = 0; j <= n; j++) {
+        const x = -span + (2 * span * j) / Math.max(1, n);
+        const edge = Math.abs(x) / Math.max(1, span);
+        const glow = 1 - edge * 0.42;
+        const flicker = Math.sin(elapsed * 1.3 + row * 0.8 + j * 0.61) * 2;
+        const light = 54 + glow * 17 + flicker;
+        const hue = 332 + Math.sin(ring * 1.8 + j * 0.3) * 7;
+        ctx.fillStyle = `hsla(${hue}, 76%, ${light}%, ${0.76 + open * 0.2})`;
+        ctx.fillText(phrase, x + curve * (j / Math.max(1, n) - 0.5), y, fontSize * 5.2);
+      }
+      row++;
     }
-    ctx.closePath();
+
+    // A faint luminous rim catches the edge of the petal.
+    petalPath(len, half);
+    ctx.strokeStyle = `rgba(255, 156, 198, ${0.16 + open * 0.15})`;
+    ctx.lineWidth = 0.75;
+    ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  function makePetals(radius) {
+    const specs = [];
+    const rings = [
+      { count: 10, base: radius * 0.025, length: radius * 0.94, width: radius * 0.43, delay: 0.00, shade: 0.0 },
+      { count: 9,  base: radius * 0.015, length: radius * 0.73, width: radius * 0.37, delay: 0.28, shade: 0.5 },
+      { count: 8,  base: radius * 0.008, length: radius * 0.53, width: radius * 0.31, delay: 0.55, shade: 1.0 },
+      { count: 7,  base: 0,              length: radius * 0.34, width: radius * 0.245,delay: 0.82, shade: 1.5 }
+    ];
+    let id = 0;
+    rings.forEach((ring, ringIndex) => {
+      for (let i = 0; i < ring.count; i++) {
+        // Each inner ring is offset so the seams never line up like a wheel.
+        const angle = (i / ring.count) * Math.PI * 2 + ringIndex * 0.37 + 0.12;
+        specs.push({
+          angle, ring: ringIndex, count: ring.count,
+          length: ring.length, width: ring.width, base: ring.base,
+          delay: ring.delay + (i % 3) * 0.055,
+          shade: ring.shade, id: id++
+        });
+      }
+    });
+    return specs;
   }
 
   function draw(now) {
     if (!width || !height) return;
-    if (!startedAt) startedAt = now;
-    const elapsed = (now - startedAt) / 1000;
-    const bloom = easeOut(elapsed / 1.65);
-    const breathe = 1 + Math.sin(elapsed * 1.15) * 0.012;
-    const rotation = Math.sin(elapsed * 0.34) * 0.018;
-    const cx = width / 2, cy = height / 2;
+    if (!start) start = now;
+    const elapsed = (now - start) / 1000;
+    const cx = width / 2;
+    const cy = height / 2;
     const size = Math.min(width, height);
-    const radius = size * 0.365;
-    const fontSize = Math.max(7.1, Math.min(10.2, size * 0.0225));
+    const radius = size * 0.34;
+    const fontSize = clamp(size * 0.0205, 6.8, 9.2);
+    const petals = makePetals(radius);
 
     ctx.clearRect(0, 0, width, height);
+
+    // Deep, subtle rose-colored atmosphere behind the bloom.
+    const halo = ctx.createRadialGradient(cx, cy, radius * 0.08, cx, cy, radius * 1.45);
+    halo.addColorStop(0, "rgba(115, 9, 49, 0.15)");
+    halo.addColorStop(0.62, "rgba(70, 5, 31, 0.075)");
+    halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, width, height);
+
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(rotation);
-    ctx.scale(0.88 + bloom * 0.12, 0.88 + bloom * 0.12);
+    ctx.rotate(Math.sin(elapsed * 0.22) * 0.008);
 
-    // The bloom is assembled from softly offset petal layers.
-    const petals = [
-      { scale: 1.015, alpha: 0.12, color: "255, 112, 174" },
-      { scale: 0.91, alpha: 0.10, color: "255, 154, 196" },
-      { scale: 0.79, alpha: 0.08, color: "255, 190, 216" }
-    ];
-    petals.forEach((petal, i) => {
-      ctx.save();
-      ctx.translate(0, 0);
-      ctx.rotate((i - 1) * 0.12 + Math.sin(elapsed * 0.5 + i) * 0.012);
-      traceRose(0, 0, radius, i, elapsed, petal.scale * breathe);
-      ctx.fillStyle = `rgba(${petal.color}, ${petal.alpha})`;
-      ctx.fill();
-      ctx.restore();
-    });
+    // Draw the outside first; the smaller inner petals naturally overlap it.
+    petals.sort((a, b) => b.ring - a.ring);
+    petals.forEach((petal) => drawPetal(petal, petal.id, elapsed, fontSize));
 
-    // Repeated lettering fills the actual flower silhouette, not a geometric star.
+    // The heart is a tight spiral of curled, text-covered strokes.
+    const heartOpen = smooth((elapsed - 0.72) / 1.8);
     ctx.save();
-    traceRose(0, 0, radius, 0, elapsed, breathe);
-    ctx.clip();
-    ctx.font = `600 ${fontSize}px Arial, sans-serif`;
-    ctx.textBaseline = "middle";
-    ctx.textAlign = "left";
-    const lineGap = fontSize * 1.18;
-    const rowCount = Math.ceil(radius * 2 / lineGap);
-    for (let row = -rowCount; row <= rowCount; row++) {
-      const y = row * lineGap;
-      const dy = y / (radius * 1.03);
-      const half = Math.sqrt(Math.max(0, 1 - dy * dy)) * radius * 1.02;
-      const rowWave = Math.sin(elapsed * 1.25 + row * 0.22) * fontSize * 0.22;
-      const offset = row % 2 ? -fontSize * 1.65 : 0;
-      let x = -half - 20 + offset;
-      let index = 0;
-      while (x < half + 20) {
-        const distance = Math.sqrt((x / radius) ** 2 + dy ** 2);
-        const shimmer = Math.sin(elapsed * 1.7 - row * 0.18 + index * 0.08);
-        const light = 43 + (1 - clamp(distance, 0, 1)) * 22 + shimmer * 3;
-        const hue = 333 + Math.sin(row * 0.16 + index * 0.025) * 8;
-        ctx.fillStyle = `hsla(${hue}, 68%, ${light}%, 0.96)`;
-        ctx.fillText(phrase, x + rowWave, y + Math.sin(elapsed + index * 0.1) * 0.35);
-        x += ctx.measureText(phrase).width;
-        index++;
-      }
-    }
-    ctx.restore();
-
-    // Fine curved seams separate the overlapping petals.
-    for (let i = 0; i < 3; i++) {
-      ctx.save();
-      ctx.rotate(i * 2.094 + 0.2);
-      traceRose(0, 0, radius, i, elapsed, 0.98 - i * 0.085);
-      ctx.strokeStyle = `rgba(255, 174, 207, ${0.17 - i * 0.025})`;
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // A slowly drawing inner spiral gives the center a curled-petal feel.
-    ctx.save();
-    ctx.rotate(-0.55 + Math.sin(elapsed * 0.35) * 0.025);
+    ctx.rotate(-0.48 + Math.sin(elapsed * 0.28) * 0.018);
+    ctx.scale(0.2 + heartOpen * 0.8, 0.2 + heartOpen * 0.8);
     ctx.beginPath();
-    const spiralProgress = clamp(elapsed / 1.9, 0, 1);
-    for (let i = 0; i <= 190 * spiralProgress; i++) {
-      const t = i / 190 * Math.PI * 5.2;
-      const r = 1.2 + i / 190 * radius * 0.205;
-      const x = Math.cos(t) * r;
-      const y = Math.sin(t) * r * 0.9;
+    const turns = 5.8 * Math.PI;
+    for (let i = 0; i <= 260; i++) {
+      const t = i / 260;
+      const a = t * turns;
+      const r = radius * (0.018 + t * 0.19);
+      const x = Math.cos(a) * r;
+      const y = Math.sin(a) * r * 0.86;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
-    ctx.strokeStyle = "rgba(255, 204, 225, 0.78)";
-    ctx.lineWidth = 1.15;
+    ctx.strokeStyle = "rgba(255, 177, 211, 0.88)";
+    ctx.lineWidth = fontSize * 0.95;
+    ctx.shadowColor = "rgba(255, 47, 130, 0.42)";
+    ctx.shadowBlur = 8;
     ctx.stroke();
     ctx.restore();
 
+    // Dark curved folds between petals make the layered structure readable.
+    ctx.shadowBlur = 0;
+    ctx.lineWidth = 1.1;
+    for (let i = 0; i < 11; i++) {
+      const a = i / 11 * Math.PI * 2 + 0.18;
+      const reach = radius * (0.48 + 0.13 * Math.sin(i * 2.1));
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * radius * 0.12, Math.sin(a) * radius * 0.12);
+      ctx.quadraticCurveTo(
+        Math.cos(a + 0.22) * reach * 0.62,
+        Math.sin(a + 0.22) * reach * 0.62,
+        Math.cos(a + 0.08) * reach,
+        Math.sin(a + 0.08) * reach
+      );
+      ctx.strokeStyle = "rgba(15, 0, 8, 0.34)";
+      ctx.stroke();
+    }
     ctx.restore();
 
-    // A few restrained glints drift around the flower.
-    for (let i = 0; i < 7; i++) {
-      const orbit = radius * (1.12 + (i % 3) * 0.09);
-      const a = elapsed * (0.12 + i * 0.008) + i * 0.897;
-      const x = cx + Math.cos(a) * orbit;
-      const y = cy + Math.sin(a) * orbit * 0.8;
-      const pulse = 0.35 + (Math.sin(elapsed * 1.8 + i * 1.7) + 1) * 0.28;
-      ctx.fillStyle = `rgba(255, 188, 216, ${pulse})`;
-      ctx.beginPath();
-      ctx.arc(x, y, i % 3 === 0 ? 1.35 : 0.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    frame = requestAnimationFrame(draw);
+    // The final open flower gently breathes; it does not spin or wobble.
+    raf = requestAnimationFrame(draw);
   }
 
   window.addEventListener("resize", resize, { passive: true });
@@ -160,13 +207,9 @@
     window.Telegram.WebApp.setBackgroundColor("#09050a");
   }
   resize();
-  frame = requestAnimationFrame(draw);
-
+  raf = requestAnimationFrame(draw);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      cancelAnimationFrame(frame);
-    } else {
-      frame = requestAnimationFrame(draw);
-    }
+    if (document.hidden) cancelAnimationFrame(raf);
+    else raf = requestAnimationFrame(draw);
   });
 })();
