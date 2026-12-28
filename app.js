@@ -17,12 +17,13 @@
   const chars = Array.from(phrase);
   const TAU = Math.PI * 2;
   const LAYERS = [
-    { k: 5,  length: 0.58, width: 0.65, tilt: 0.16, curl: 0.25, radial: 0.035, phase: 0.00 },
-    { k: 7,  length: 0.72, width: 0.80, tilt: 0.34, curl: 0.42, radial: 0.075, phase: 0.31 },
-    { k: 8,  length: 0.86, width: 0.94, tilt: 0.54, curl: 0.62, radial: 0.12,  phase: 0.17 },
-    { k: 10, length: 1.00, width: 1.06, tilt: 0.76, curl: 0.82, radial: 0.16,  phase: 0.34 },
-    { k: 11, length: 1.12, width: 1.16, tilt: 0.98, curl: 1.04, radial: 0.20,  phase: 0.13 },
-    { k: 12, length: 1.22, width: 1.24, tilt: 1.18, curl: 1.22, radial: 0.24,  phase: 0.28 }
+    { k: 7,  length: 0.46, width: 0.62, tilt: 0.18, curl: 0.76, radial: 0.015, phase: 0.00 },
+    { k: 9,  length: 0.58, width: 0.78, tilt: 0.29, curl: 0.88, radial: 0.035, phase: 0.27 },
+    { k: 11, length: 0.72, width: 0.98, tilt: 0.43, curl: 0.94, radial: 0.065, phase: 0.12 },
+    { k: 13, length: 0.86, width: 1.18, tilt: 0.58, curl: 0.88, radial: 0.095, phase: 0.34 },
+    { k: 15, length: 0.98, width: 1.38, tilt: 0.76, curl: 0.72, radial: 0.13, phase: 0.18 },
+    { k: 17, length: 1.08, width: 1.52, tilt: 0.94, curl: 0.56, radial: 0.17, phase: 0.39 },
+    { k: 19, length: 1.14, width: 1.58, tilt: 1.08, curl: 0.42, radial: 0.21, phase: 0.23 }
   ];
 
   const paletteStops = [
@@ -96,7 +97,8 @@
         petals.push({
           index: index++,
           layer,
-          angle: (TAU * i) / spec.k + spec.phase + layer * 0.07,
+          angle: (TAU * i) / spec.k + spec.phase + layer * 0.19
+            + Math.sin(i * 2.399 + layer * 1.71) * (0.035 + layer * 0.006),
           length: spec.length,
           width: spec.width,
           tilt: spec.tilt,
@@ -149,8 +151,11 @@
     const a = tilt + curl * Math.pow(u, 1.55);
 
     const vc = v * 2 - 1;
-    const widthProfile = Math.sin(Math.pow(u, 0.72) * Math.PI * 0.96);
-    const halfWidth = widthProfile * p.width * 0.48;
+    // Rose petals stay broad through most of their length, then taper in a
+    // rounded cap. This avoids the pointed star-ray silhouette.
+    const tip = clamp((u - 0.70) / 0.30, 0, 1);
+    const widthProfile = smooth(u / 0.19) * Math.sqrt(Math.max(0, 1 - tip * tip));
+    const halfWidth = widthProfile * p.width * 0.50;
     const cupDepth = (1 - vc * vc) * (0.14 + 0.12 * u) * (1 - 0.35 * layerBloom);
     const lipT = u > 0.55 ? Math.pow((u - 0.55) / 0.45, 2) : 0;
     const lipRipple = Math.sin(vc * Math.PI * 2 + p.index * 1.7) * 0.028 * lipT;
@@ -212,8 +217,8 @@
     zbuf.fill(-1e9);
     occBuf.fill(0);
     const mobile = W < 700;
-    const uSteps = mobile ? 18 : 24;
-    const vSteps = mobile ? 14 : 18;
+    const uSteps = mobile ? 16 : 22;
+    const vSteps = mobile ? 12 : 16;
 
     for (let pi = 0; pi < petals.length; pi++) {
       const p = petals[pi];
@@ -367,7 +372,7 @@
     const autoYaw = t * 0.45;
     const yaw = autoYaw + userYaw;
     const camPitch = clamp(pitch + userPitch, -0.2, 1.35);
-    const baseSize = Math.min(W, H) * 0.245 * zoom;
+    const baseSize = Math.min(W, H) * 0.315 * zoom;
     const breathing = 1 + Math.sin(t * 1.4) * 0.009;
     const size = baseSize * breathing;
 
