@@ -1,6 +1,6 @@
-const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-const WEBHOOK_SECRET = process.env.TELEGRAM_WEBHOOK_SECRET;
-const ROSE_URL = process.env.ROSE_APP_URL || "https://cute-rose.vercel.app";
+const BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || "").trim();
+const WEBHOOK_SECRET = (process.env.TELEGRAM_WEBHOOK_SECRET || "").trim();
+const ROSE_URL = (process.env.ROSE_APP_URL || "https://cute-rose.vercel.app").trim();
 
 async function sendMessage(chatId, text, parseMode) {
   const response = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
