@@ -18,12 +18,12 @@
   const TAU = Math.PI * 2;
   const LAYERS = [
     // Inner spiral core, then five overlapping rose tiers (53 petals total).
-    { k: 5,  length: 0.40, width: 0.40, tilt: 0.10, curl: 1.55, radial: 0.015, phase: 0.00, wrap: 1.55 },
-    { k: 7,  length: 0.61, width: 0.70, tilt: 0.34, curl: 1.10, radial: 0.075, phase: 0.39, wrap: 1.00 },
-    { k: 8,  length: 0.77, width: 0.90, tilt: 0.58, curl: 0.90, radial: 0.170, phase: 0.18, wrap: 0.68 },
-    { k: 10, length: 0.89, width: 1.02, tilt: 0.82, curl: 0.72, radial: 0.290, phase: 0.34, wrap: 0.46 },
-    { k: 11, length: 0.96, width: 1.14, tilt: 1.00, curl: 0.60, radial: 0.420, phase: 0.14, wrap: 0.30 },
-    { k: 12, length: 1.02, width: 1.22, tilt: 1.18, curl: 0.52, radial: 0.540, phase: 0.29, wrap: 0.18 }
+    { k: 5,  length: 0.42, width: 0.43, tilt: 0.10, curl: 1.48, radial: 0.012, phase: 0.00, wrap: 1.62 },
+    { k: 7,  length: 0.58, width: 0.55, tilt: 0.32, curl: 1.12, radial: 0.060, phase: 0.39, wrap: 1.12 },
+    { k: 8,  length: 0.72, width: 0.68, tilt: 0.54, curl: 0.90, radial: 0.140, phase: 0.18, wrap: 0.78 },
+    { k: 10, length: 0.84, width: 0.76, tilt: 0.78, curl: 0.72, radial: 0.240, phase: 0.34, wrap: 0.54 },
+    { k: 11, length: 0.90, width: 0.82, tilt: 0.96, curl: 0.60, radial: 0.360, phase: 0.14, wrap: 0.36 },
+    { k: 12, length: 0.94, width: 0.86, tilt: 1.12, curl: 0.52, radial: 0.480, phase: 0.29, wrap: 0.24 }
   ];
 
   const paletteStops = [
@@ -107,7 +107,8 @@
           curl: spec.curl,
           radial: spec.radial + (i % 2 ? 0.012 : -0.006),
           phase: spec.phase,
-          wrap: spec.wrap
+          wrap: spec.wrap,
+          curve: Math.sin(i * 1.91 + layer * 2.17) * 0.20 + Math.cos(i * 0.83 - layer) * 0.055
         });
       }
     }
@@ -154,10 +155,13 @@
     const curl = p.curl * layerBloom;
 
     const vc = v * 2 - 1;
-    const baseOpen = smooth(u / 0.20);
-    const tipRound = 1 - 0.22 * smooth((u - 0.84) / 0.16);
-    const shoulder = 0.88 + 0.12 * Math.sin(Math.PI * clamp((u - 0.08) / 0.92, 0, 1));
-    const halfWidth = baseOpen * tipRound * shoulder * p.width * 0.48;
+    // Each petal narrows at its attachment, broadens into a shoulder,
+    // then closes into a rounded tip. The old almost-constant width merged
+    // every tier into one featureless ball.
+    const baseOpen = smooth(u / 0.16);
+    const ovalProfile = Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(u, 0.86))), 0.72);
+    const shoulder = 0.86 + 0.14 * Math.sin(Math.PI * u);
+    const halfWidth = baseOpen * ovalProfile * shoulder * p.width * 0.55;
     const cup = 1 - vc * vc;
     const cupDepth = cup * (0.105 + 0.11 * u);
     const lipT = smooth((u - 0.66) / 0.34);
@@ -168,16 +172,17 @@
 
     // The inner five petals spiral tightly; outer tiers overlap in a broad rosette.
     const spiralTurn = p.wrap * (1 - u) * (0.72 + 0.28 * Math.sin(Math.PI * u));
-    const phi = p.angle + yaw + spiralTurn;
-    const radial = p.radial + u * p.length;
+    const sweep = p.curve * Math.sin(Math.PI * u) * (0.35 + 0.65 * u);
+    const phi = p.angle + yaw + spiralTurn + sweep;
+    const radial = p.radial + u * p.length + Math.sin(Math.PI * u) * p.curve * 0.035;
     const across = vc * halfWidth + lipRipple * 0.18;
 
     // Local XY is the visible flower face. Z carries the cup, folded lip,
     // and tier depth, so the z-buffer can correctly hide rear petals.
     const wx = Math.sin(phi) * radial + Math.cos(phi) * across;
     const faceY = Math.cos(phi) * radial - Math.sin(phi) * across;
-    const depth = p.layer * 0.026
-      + Math.sin(tilt + curl * Math.pow(u, 1.42)) * u * p.length * 0.20
+    const depth = p.layer * 0.052
+      + Math.sin(tilt + curl * Math.pow(u, 1.42)) * u * p.length * 0.24
       - cupDepth * 0.34
       + edgeRoll
       + lipRipple * 0.20
