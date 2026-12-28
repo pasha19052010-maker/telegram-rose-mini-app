@@ -169,7 +169,7 @@
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, W, H);
 
-    const bloom = easeOut((t - 0.12) / 3.45);
+    const bloom = easeOut((t + 1.13) / 3.45);
     const size = Math.min(W, H) * 0.315 * zoom;
     const cx = W * 0.5;
     const cy = H * 0.505;
@@ -296,5 +296,7 @@
     observer.observe(canvas);
   }
   resize();
+  // Paint a partially opened flower immediately; the animation then finishes opening it.
+  drawRose(1.13);
   raf = requestAnimationFrame(render);
 })();
