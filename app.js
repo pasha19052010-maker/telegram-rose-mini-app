@@ -13,7 +13,7 @@
   function resize() {
     const r = canvas.getBoundingClientRect();
     W = r.width; H = r.height;
-    DPR = Math.min(window.devicePixelRatio || 1, 1.35);
+    DPR = Math.min(window.devicePixelRatio || 1, W < 700 ? 1.1 : 1.25);
     canvas.width = Math.max(1, Math.round(W * DPR));
     canvas.height = Math.max(1, Math.round(H * DPR));
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -82,7 +82,7 @@
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = 'hsla(' + m.hue + ', 78%, ' + m.light + '%, ' + m.alpha + ')';
-    if (m.glow) {
+    if (m.glow && W >= 700) {
       ctx.shadowColor = 'hsla(336, 90%, 62%, ' + m.glow + ')';
       ctx.shadowBlur = m.size * .85;
     }
@@ -92,7 +92,7 @@
 
   function draw(now) {
     raf = requestAnimationFrame(draw);
-    if (!W || !H || now - last < 30) return;
+    const frameInterval = W < 700 ? 42 : 33;\n    if (!W || !H || now - last < frameInterval) return;
     last = now;
     if (!start) start = now;
     const t = (now - start) / 1000;
@@ -115,11 +115,11 @@
     petals.forEach((p) => {
       const opened = ease((bloom - p.delay) / 1.55);
       if (opened < .012) return;
-      const rows = 10, cols = 17;
+      const mobile = W < 700;\n      const rows = mobile ? 6 : 8, cols = mobile ? 10 : 13;
       for (let ri = 0; ri < rows; ri++) {
-        const u = .075 + ri * .091;
+        const u = .08 + ri * (mobile ? .145 : .115);
         for (let ci = 0; ci < cols; ci++) {
-          const v = -.91 + ci * .114;
+          const v = mobile ? -.88 + ci * .195 : -.90 + ci * .15;
           const pt = surface(p, u, v, bloom, R * breathe, t);
           const s = project(pt, R, cx, cy, yaw, pitch);
           const edge = Math.abs(v);
@@ -136,7 +136,7 @@
             hue: 337 - p.layer * 1.4,
             light: 36 + shade * 48,
             alpha: opened * (.52 + front * .43),
-            glow: front > .76 ? .13 : 0
+            glow: front > .76 && W >= 700 ? .10 : 0
           });
         }
       }
@@ -144,12 +144,12 @@
 
     // Tight, curled inner petals: this is the spiral heart, not a floating ring.
     const heart = ease((bloom - .22) / 1.15);
-    for (let i = 0; i < 15; i++) {
-      const a0 = i / 15 * Math.PI * 2 + t * .045;
+    for (let i = 0; i < 11; i++) {
+      const a0 = i / 11 * Math.PI * 2 + t * .045;
       const radius = R * (.018 + (i / 15) * .125) * heart;
       const petalLen = R * (.095 + .025 * Math.sin(i * 2.1));
-      for (let j = 0; j < 8; j++) {
-        const u = .18 + j * .095;
+      for (let j = 0; j < 5; j++) {
+        const u = .18 + j * .15;
         const a = a0 + u * 1.45;
         const r = radius + petalLen * u;
         const z = R * (.18 + .045 * Math.sin(u * Math.PI * 2 + i));
@@ -160,7 +160,7 @@
           ch: chars[(i + j * 3) % chars.length],
           rot: a + Math.PI / 2, size: clamp(R * .022, 3.1, 7.3),
           hue: 338, light: 48 + pulse * 35,
-          alpha: heart * (.66 + pulse * .28), glow: .18
+          alpha: heart * (.66 + pulse * .28), glow: W >= 700 ? .12 : 0
         });
       }
     }
